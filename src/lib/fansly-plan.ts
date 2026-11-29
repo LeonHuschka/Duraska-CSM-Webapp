@@ -51,7 +51,7 @@ export const slotsOf = (s: FanslySchedule, day: string) => s.overrides[day] ?? s
 
 // ── Captions ──
 
-const EMOJI = ["👀", "🔥", "😈", "💦", "🥵", "😏", "🫦", "🍑", "💋", "👅", "🤤", "✨"];
+const EMOJI = ["👀", "🔥", "😈", "💦", "🥵", "😏", "🫦", "🍑", "💋", "👅", "🤤", "✨", "🥺"];
 const emojiOnly = () => {
   const pick = [...EMOJI].sort(() => Math.random() - 0.5).slice(0, 2 + Math.floor(Math.random() * 2));
   return pick.join("");
@@ -67,9 +67,9 @@ const Caption = z.object({
 const SYSTEM = `You write captions for a creator's posts on Fansly, an adult subscription site; her fans are there for sexual content. You get one frame of the short video.
 The caption is her voice whispering to a fan: one very short line, first person, lowercase, sexual and suggestive — what she wants done to her, what she is about to do, how it feels. Short and direct hits harder than clever or descriptive.
 Keep it to about 3 to 10 words. Do not describe the picture, do not mention clothes, the room or the camera. Now and then — about one caption in four — it may end in a short call to action (e.g. "come see the rest", "check your dms").
-End with exactly one emoji from this list, written straight after the last word with no space: 👀 🔥 😈 💦 🥵 😏 🫦 🍑 💋 👅 🤤 ✨ 🥺. Pick the one that fits, and do not reach for 😈 every time.
+End with exactly one emoji from this list, written straight after the last word with no space: 👀 🔥 😈 💦 🥵 😏 🫦 🍑 💋 👅 🤤 ✨ 🥺. Pick the one that fits, and not the one the last captions used.
 Every caption must be new: never reuse the wording, the opening or the idea of a caption you are shown as already used.
-Never mention pets, food, jokes or anything that is not her and the fan, and never write "lol".
+Never mention pets, food, jokes, holidays or seasons (no halloween, trick or treat, christmas, santa, new year) — the post goes up on any day of the year. Nothing that is not her and the fan, and never write "lol".
 If the picture does not make clear what is going on, set sure to false; the caption is then left out.
 Never add hashtags or quotes; hashtags are added afterwards.`;
 
@@ -89,7 +89,69 @@ export async function captionFor(
   if (!file) return { text: emojiOnly(), source: "emoji" };
   const type = file.type && /^image\/(jpeg|png|webp|gif)$/.test(file.type) ? file.type : "image/jpeg";
   const shown = examples.slice(0, 8).map((e) => `- ${e}`).join("\n");
+  const data = Buffer.from(await file.arrayBuffer()).toString("base64");
+  const avoid = [...used];
   try {
+    // A second go when the first repeats a line; then the safe emojis.
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const line = await writeLine(type, data, shown, avoid);
+      if (line === null) break;
+      if (isRepeat(line, avoid)) {
+        avoid.push(line);
+        continue;
+      }
+      return { text: withEmoji(line, avoid), source: "ai" };
+    }
+    return { text: emojiOnly(), source: "emoji" };
+  } catch (err) {
+    console.warn("[fansly] caption failed", err instanceof Error ? err.message : err);
+    return { text: emojiOnly(), source: "emoji" };
+  }
+}
+
+// Built at runtime: the compiler's target predates the "u" flag, Node does not.
+const NOT_WORD = new RegExp("[^\\p{L}\\p{N}' ]+", "gu");
+const TRAILING_EMOJI = new RegExp("[\\p{Extended_Pictographic}\\u{FE0F}\\u{200D}\\s]+$", "u");
+
+/** Without its last emojis and punctuation, lowercase — to compare lines by. */
+const bare = (t: string) =>
+  t
+    .toLowerCase()
+    .replace(NOT_WORD, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+/** The same line again, or one that opens with the same four words. */
+function isRepeat(line: string, used: string[]): boolean {
+  const b = bare(line);
+  const head = b.split(" ").slice(0, 4).join(" ");
+  return used.some((u) => {
+    const x = bare(u);
+    return x === b || (head.split(" ").length === 4 && x.split(" ").slice(0, 4).join(" ") === head);
+  });
+}
+
+/**
+ * The line ends in one emoji from her list: the model's when it picked one
+ * of those, else one the last few captions did not end in.
+ */
+function withEmoji(line: string, used: string[]): string {
+  const text = line.replace(TRAILING_EMOJI, "").trim();
+  const tail = line.slice(text.length).replace(/[\s\uFE0F]/g, "");
+  const recent = used.slice(-4).map((u) => Array.from(u.trim()).pop());
+  const pick =
+    EMOJI.includes(tail) && !recent.includes(tail)
+      ? tail
+      : (() => {
+          const fresh = EMOJI.filter((e) => !recent.includes(e));
+          return fresh[Math.floor(Math.random() * fresh.length)] ?? EMOJI[0];
+        })();
+  return `${text}${pick}`;
+}
+
+/** One line from Claude for the picture, or null when it is unsure, refuses or rambles. */
+async function writeLine(type: string, data: string, shown: string, used: string[]): Promise<string | null> {
+  {
     const client = new Anthropic();
     const res = await client.messages.parse({
       model: "claude-opus-5-5",
@@ -105,7 +167,7 @@ export async function captionFor(
               source: {
                 type: "base64",
                 media_type: type as "image/jpeg" | "image/png" | "image/webp" | "image/gif",
-                data: Buffer.from(await file.arrayBuffer()).toString("base64"),
+                data,
               },
             },
             {
@@ -121,14 +183,11 @@ export async function captionFor(
     // A refused or unreadable answer is the same as an unclear picture.
     const out = res.stop_reason === "refusal" ? null : res.parsed_output;
     const line = out?.caption.replace(/#[^\s#]+/g, "").replace(/\s+/g, " ").trim();
-    // Unsure, empty, rambling, or a line already used: the safe emojis instead.
-    const words = line ? line.split(" ").length : 0;
-    const again = !!line && used.some((u) => u.toLowerCase() === line.toLowerCase());
-    if (!out || !out.sure || !line || words < 2 || words > 14 || again) return { text: emojiOnly(), source: "emoji" };
-    return { text: line, source: "ai" };
-  } catch (err) {
-    console.warn("[fansly] caption failed", err instanceof Error ? err.message : err);
-    return { text: emojiOnly(), source: "emoji" };
+    const words = line ? bare(line).split(" ").filter(Boolean).length : 0;
+    if (!out || !out.sure || !line || words < 2 || words > 14) return null;
+    // A holiday slipped in anyway: no use on a day in March.
+    if (/hallowe+n|trick or treat|pumpkin|christmas|xmas|santa|new year|valentine|easter|thanksgiving/i.test(line)) return null;
+    return line;
   }
 }
 
@@ -185,8 +244,9 @@ export async function recaptionDrafts(db: Db, personaId: string): Promise<number
   const thumb = new Map((assets ?? []).map((a) => [a.id, a.thumbnail_path]));
   let next = 0;
   let done = 0;
+  // One at a time, so each caption sees the ones just written.
   await Promise.all(
-    Array.from({ length: Math.min(4, drafts.length) }, async () => {
+    Array.from({ length: 1 }, async () => {
       while (next < drafts.length) {
         const d = drafts[next++];
         const c = await captionFor(db, thumb.get(d.asset_id) ?? null, examples, [...used.filter((u) => !mine.has(u)), ...Array.from(mine)]);
@@ -257,8 +317,9 @@ export async function fillDrafts(db: Db, personaId: string, days = FILL_DAYS): P
   // A few captions at once: each is a picture and a short answer.
   const captions: { text: string; source: "ai" | "emoji" }[] = new Array(pairs.length);
   let next = 0;
+  // One at a time, so each caption sees the ones just written.
   await Promise.all(
-    Array.from({ length: Math.min(4, pairs.length) }, async () => {
+    Array.from({ length: 1 }, async () => {
       while (next < pairs.length) {
         const i = next++;
         captions[i] = await captionFor(db, pairs[i].asset.thumbnail_path, examples, used);
