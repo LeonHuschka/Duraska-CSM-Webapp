@@ -21,7 +21,7 @@ import {
 /**
  * The Fansly calendar's actions. Owners and managers only: they set the
  * times, approve and move posts; the app fills the free times as drafts,
- * and the cron sends approved posts to the VA the day before.
+ * and the cron sends every post, draft or approved, to the VA the day before.
  */
 
 type Sb = Awaited<ReturnType<typeof createClient>>;

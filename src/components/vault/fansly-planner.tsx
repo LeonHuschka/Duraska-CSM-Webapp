@@ -47,8 +47,8 @@ import type { VaultAsset } from "@/app/(app)/vault/page";
 /**
  * The Fansly calendar in the vault. Two weeks of LA days, each with its
  * times; the app fills free times with Fansly cuts as drafts with a caption
- * from the cut's picture. Drafts are checked, moved by dragging, edited and
- * approved here; approved posts go to the VA the day before they are due.
+ * from the cut's picture. Posts can be checked, moved by dragging, edited
+ * or removed here; every one goes to the VA on its own the day before.
  * A cut can also be planned by hand from its card.
  */
 
@@ -346,7 +346,7 @@ function PostDialog({
                   <Input type="time" value={time} onChange={(e) => setTime(e.target.value)} className="h-9" />
                 </div>
                 <p className="text-[11px] text-muted-foreground">
-                  LA time, as in Fansly. FYP post. Goes to the VA the day before once approved.
+                  LA time, as in Fansly. FYP post. Goes to the VA on its own the day before.
                 </p>
                 {plan?.status === "failed" && plan.error && (
                   <p className="flex items-center gap-1 text-[11px] text-rose-300">
@@ -690,7 +690,7 @@ export function FanslyCalendar({
         <div>
           <h2 className="text-base font-semibold">Fansly calendar</h2>
           <p className="text-xs text-white/55">
-            LA time · {count("draft")} drafts · {count("approved")} approved · {count("sent")} with the VA — approved posts go to her the day before
+            LA time · {count("draft")} drafts · {count("approved")} approved · {count("sent")} with the VA — every post goes to her on its own the day before; remove one to keep it back
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">

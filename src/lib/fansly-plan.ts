@@ -11,9 +11,10 @@ import { addDays, atTime, dayKey, hhmm } from "@/components/planner/planner-util
  * The Fansly calendar. Posts go up at set times of the LA day (Fansly's
  * clock). The app fills the free times with Fansly cuts as drafts, each
  * with a caption Claude writes from the cut's picture — or only emojis
- * when the picture does not say what happens. Approved posts go to the
- * VA the day before they are due, so she can set them in Fansly's own
- * scheduler from the Philippines.
+ * when the picture does not say what happens. Every post goes to the VA
+ * on its own the day before it is due — no approval needed — so she can
+ * set it in Fansly's own scheduler from the Philippines. A post that
+ * should not go is edited or removed before then.
  */
 
 export const FANSLY_TZ = "America/Los_Angeles";
@@ -59,15 +60,17 @@ const emojiOnly = () => {
 const Caption = z.object({
   /** True only when the picture makes clear what happens in the video. */
   sure: z.boolean(),
-  /** One short first-person line, or only emojis when not sure. No hashtags. */
+  /** One short first-person line. No hashtags. */
   caption: z.string(),
 });
 
 const SYSTEM = `You write captions for a creator's posts on Fansly, an adult subscription site; her fans are there for sexual content. You get one frame of the short video.
 The caption is her voice whispering to a fan: one very short line, first person, lowercase, sexual and suggestive — what she wants done to her, what she is about to do, how it feels. Short and direct hits harder than clever or descriptive.
 Keep it to about 3 to 10 words. Do not describe the picture, do not mention clothes, the room or the camera. Now and then — about one caption in four — it may end in a short call to action (e.g. "come see the rest", "check your dms").
-End with exactly one fitting emoji, written straight after the last word with no space.
-If the picture does not make clear what is going on, set sure to false and the caption to one or two fitting emojis only.
+End with exactly one emoji from this list, written straight after the last word with no space: 👀 🔥 😈 💦 🥵 😏 🫦 🍑 💋 👅 🤤 ✨ 🥺. Pick the one that fits, and do not reach for 😈 every time.
+Every caption must be new: never reuse the wording, the opening or the idea of a caption you are shown as already used.
+Never mention pets, food, jokes or anything that is not her and the fan, and never write "lol".
+If the picture does not make clear what is going on, set sure to false; the caption is then left out.
 Never add hashtags or quotes; hashtags are added afterwards.`;
 
 /** Her voice: the captions the team wrote that hit the way Fansly needs. */
@@ -77,7 +80,9 @@ const STYLE = ["could you please finish me up so I fall asleep now👀", "omg I 
 export async function captionFor(
   db: Db,
   thumbnailPath: string | null,
-  examples: string[]
+  examples: string[],
+  /** The app's own recent lines — not to be written again. */
+  used: string[] = []
 ): Promise<{ text: string; source: "ai" | "emoji" }> {
   if (!thumbnailPath || !process.env.ANTHROPIC_API_KEY) return { text: emojiOnly(), source: "emoji" };
   const { data: file } = await db.storage.from("content-assets").download(thumbnailPath);
@@ -103,16 +108,24 @@ export async function captionFor(
                 data: Buffer.from(await file.arrayBuffer()).toString("base64"),
               },
             },
-            { type: "text", text: `Captions in her voice — match how short and sexual they are, never copy one:\n${shown}\n\nWrite the caption for this one.` },
+            {
+              type: "text",
+              text: `Captions in her voice — match how short and sexual they are, never copy one:\n${shown}${
+                used.length ? `\n\nAlready used — write something different from all of these:\n${used.slice(-30).map((u) => `- ${u}`).join("\n")}` : ""
+              }\n\nWrite the caption for this one.`,
+            },
           ],
         },
       ],
     });
     // A refused or unreadable answer is the same as an unclear picture.
     const out = res.stop_reason === "refusal" ? null : res.parsed_output;
-    const line = out?.caption.replace(/#[^\s#]+/g, "").trim();
-    if (!out || !line) return { text: emojiOnly(), source: "emoji" };
-    return { text: line, source: out.sure ? "ai" : "emoji" };
+    const line = out?.caption.replace(/#[^\s#]+/g, "").replace(/\s+/g, " ").trim();
+    // Unsure, empty, rambling, or a line already used: the safe emojis instead.
+    const words = line ? line.split(" ").length : 0;
+    const again = !!line && used.some((u) => u.toLowerCase() === line.toLowerCase());
+    if (!out || !out.sure || !line || words < 2 || words > 14 || again) return { text: emojiOnly(), source: "emoji" };
+    return { text: line, source: "ai" };
   } catch (err) {
     console.warn("[fansly] caption failed", err instanceof Error ? err.message : err);
     return { text: emojiOnly(), source: "emoji" };
@@ -139,9 +152,21 @@ export async function examplesOf(db: Db, personaId: string): Promise<string[]> {
   return Array.from(new Set([...STYLE, ...lines])).slice(0, 10);
 }
 
+/** The app's own lines of late, without hashtags — what it must not write again. */
+async function usedLines(db: Db, personaId: string): Promise<string[]> {
+  const { data } = await db
+    .from("fansly_posts")
+    .select("caption")
+    .eq("persona_id", personaId)
+    .eq("caption_source", "ai")
+    .order("created_at", { ascending: false })
+    .limit(30);
+  return (data ?? []).map((p) => p.caption.replace(/#[^\s#]+/g, "").trim()).filter(Boolean).reverse();
+}
+
 /** New captions for the drafts still to come whose caption the app wrote. */
 export async function recaptionDrafts(db: Db, personaId: string): Promise<number> {
-  const [{ data: drafts }, schedule, examples] = await Promise.all([
+  const [{ data: drafts }, schedule, examples, used] = await Promise.all([
     db
       .from("fansly_posts")
       .select("id, asset_id")
@@ -151,8 +176,11 @@ export async function recaptionDrafts(db: Db, personaId: string): Promise<number
       .gte("scheduled_for", new Date().toISOString()),
     readSchedule(db, personaId),
     examplesOf(db, personaId),
+    usedLines(db, personaId),
   ]);
   if (!drafts?.length) return 0;
+  // Written anew, so their old lines are no reason to avoid anything.
+  const mine = new Set<string>();
   const { data: assets } = await db.from("content_assets").select("id, thumbnail_path").in("id", drafts.map((d) => d.asset_id));
   const thumb = new Map((assets ?? []).map((a) => [a.id, a.thumbnail_path]));
   let next = 0;
@@ -161,7 +189,8 @@ export async function recaptionDrafts(db: Db, personaId: string): Promise<number
     Array.from({ length: Math.min(4, drafts.length) }, async () => {
       while (next < drafts.length) {
         const d = drafts[next++];
-        const c = await captionFor(db, thumb.get(d.asset_id) ?? null, examples);
+        const c = await captionFor(db, thumb.get(d.asset_id) ?? null, examples, [...used.filter((u) => !mine.has(u)), ...Array.from(mine)]);
+        if (c.source === "ai") mine.add(c.text);
         const { error } = await db
           .from("fansly_posts")
           .update({ caption: withHashtags(c.text, schedule.hashtags), caption_source: c.source })
@@ -224,7 +253,7 @@ export async function fillDrafts(db: Db, personaId: string, days = FILL_DAYS): P
   const pairs = wanted.slice(0, pool.length).map((w, i) => ({ ...w, asset: pool[i] }));
   if (!pairs.length) return { created: 0, short: wanted.length };
 
-  const examples = await examplesOf(db, personaId);
+  const [examples, used] = await Promise.all([examplesOf(db, personaId), usedLines(db, personaId)]);
   // A few captions at once: each is a picture and a short answer.
   const captions: { text: string; source: "ai" | "emoji" }[] = new Array(pairs.length);
   let next = 0;
@@ -232,7 +261,8 @@ export async function fillDrafts(db: Db, personaId: string, days = FILL_DAYS): P
     Array.from({ length: Math.min(4, pairs.length) }, async () => {
       while (next < pairs.length) {
         const i = next++;
-        captions[i] = await captionFor(db, pairs[i].asset.thumbnail_path, examples);
+        captions[i] = await captionFor(db, pairs[i].asset.thumbnail_path, examples, used);
+        if (captions[i].source === "ai") used.push(captions[i].text);
       }
     })
   );
@@ -364,17 +394,21 @@ export async function deliver(postId: string): Promise<string | null> {
 }
 
 /**
- * The cron's part: approved posts due tomorrow (LA) or sooner go to the VA
- * now — the day before, or at once when approved late.
+ * The cron's part: posts due tomorrow (LA) or sooner go to the VA now —
+ * the day before, or at once when planned late. Drafts go too: the app's
+ * own plan needs no approval. A post whose time passed more than two hours
+ * ago is left where it is; it is too late to set.
  */
 export async function sendDue(deadline: number): Promise<{ id: string; error: string | null }[]> {
   const db = createAdminClient();
   const until = atTime(addDays(dayKey(new Date(), FANSLY_TZ), 2), "00:00", FANSLY_TZ).toISOString();
+  const since = new Date(Date.now() - 2 * 3600_000).toISOString();
   const { data: due } = await db
     .from("fansly_posts")
-    .select("id")
-    .eq("status", "approved")
+    .select("id, status")
+    .in("status", ["draft", "approved"])
     .lt("scheduled_for", until)
+    .gte("scheduled_for", since)
     .order("scheduled_for", { ascending: true })
     .limit(10);
   const out: { id: string; error: string | null }[] = [];
@@ -385,7 +419,7 @@ export async function sendDue(deadline: number): Promise<{ id: string; error: st
       .from("fansly_posts")
       .update({ status: "sending" })
       .eq("id", p.id)
-      .eq("status", "approved")
+      .eq("status", p.status)
       .select("id")
       .maybeSingle();
     if (!claimed) continue;
