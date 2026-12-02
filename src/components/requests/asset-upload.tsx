@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { createClient } from "@/lib/supabase/client";
 import { createAssetRecord } from "@/app/(app)/requests/[id]/actions";
 import { generateThumbnail, thumbnailPathFor, safeStorageName } from "@/lib/thumbnails";
+import { putWithProgress, resolveMime } from "@/lib/upload-progress";
 
 interface AssetUploadProps {
   requestId: string;
@@ -38,20 +39,35 @@ export function AssetUpload({
 
       const supabase = createClient();
       let completed = 0;
+      // The bar follows the bytes across every picked file, not one jump per
+      // finished file — a single big cut used to sit at 0% until it was done.
+      const total = fileArray.reduce((n, f) => n + (f.size || 1), 0);
+      let before = 0;
+      const show = (loaded: number) => setProgress(Math.min(99, Math.round(((before + loaded) / total) * 100)));
 
       try {
         for (const file of fileArray) {
           const uuid = crypto.randomUUID();
           const filePath = `personas/${personaId}/requests/${requestId}/${stage}/${uuid}_${safeStorageName(file.name)}`;
 
-          const { error: uploadError } = await supabase.storage
-            .from("content-assets")
-            .upload(filePath, file);
-
-          if (uploadError) {
-            toast.error(`Failed to upload ${file.name}: ${uploadError.message}`);
+          try {
+            const { data: signed } = await supabase.storage
+              .from("content-assets")
+              .createSignedUploadUrl(filePath);
+            if (signed?.signedUrl) {
+              await putWithProgress(signed.signedUrl, file, resolveMime(file), show);
+            } else {
+              const { error } = await supabase.storage.from("content-assets").upload(filePath, file);
+              if (error) throw new Error(error.message);
+            }
+          } catch (err) {
+            toast.error(`Failed to upload ${file.name}: ${err instanceof Error ? err.message : "upload failed"}`);
+            before += file.size || 1;
+            show(0);
             continue;
           }
+          before += file.size || 1;
+          show(0);
 
           // Generate + upload a JPEG thumbnail next to the original.
           // Failure is non-fatal — the asset still works, vault just falls
@@ -96,8 +112,8 @@ export function AssetUpload({
           }
 
           completed++;
-          setProgress(Math.round((completed / fileArray.length) * 100));
         }
+        setProgress(100);
 
         if (completed > 0) {
           toast.success(
