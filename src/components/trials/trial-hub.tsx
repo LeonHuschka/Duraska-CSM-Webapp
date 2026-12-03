@@ -4,11 +4,13 @@ import { ChevronDown, ChevronRight } from "lucide-react";
 import { AccountAvatar } from "@/components/pipeline/account-avatar";
 import { cn } from "@/lib/utils";
 import type { TrialSummary } from "@/lib/trials";
+import { AddReelCard, PauseButton } from "@/components/trials/trial-hub-controls";
 
 /**
  * The winner hub: every Trial-Maxxing at a glance. What the model is asked
  * to shoot comes first, the running ones after, the decided ones below; a
- * trial whose account left the app folds away at the bottom.
+ * trial whose account left the app folds away at the bottom. A reel that is
+ * running well can be added by hand from the + card, and a winner paused.
  */
 
 const ROUND: Record<TrialSummary["phase"], { n: number; label: string }> = {
@@ -18,7 +20,11 @@ const ROUND: Record<TrialSummary["phase"], { n: number; label: string }> = {
   done: { n: 3, label: "Pattern found" },
 };
 
-const compact = (n: number) => new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 }).format(n);
+const compact = (n: number) =>
+  new Intl.NumberFormat("en", {
+    notation: "compact",
+    maximumFractionDigits: 1,
+  }).format(n);
 const askedOf = (t: TrialSummary) => t.rounds.reduce((a, rd) => a + rd.cells.filter((c) => c.requested).length, 0);
 const shotOf = (t: TrialSummary) =>
   t.rounds.reduce((a, rd) => a + rd.cells.filter((c) => c.state !== "empty" && c.state !== "takes").length, 0);
@@ -26,9 +32,11 @@ const shotOf = (t: TrialSummary) =>
 export function TrialHub({ trials }: { trials: TrialSummary[] }) {
   const live = trials.filter((t) => !t.accountGone);
   const gone = trials.filter((t) => t.accountGone);
-  const toShoot = live.filter((t) => t.phase !== "done" && askedOf(t) > 0);
-  const running = live.filter((t) => t.phase !== "done" && askedOf(t) === 0);
-  const done = live.filter((t) => t.phase === "done");
+  const paused = live.filter((t) => t.status === "paused");
+  const on = live.filter((t) => t.status !== "paused");
+  const toShoot = on.filter((t) => t.phase !== "done" && askedOf(t) > 0);
+  const running = on.filter((t) => t.phase !== "done" && askedOf(t) === 0);
+  const done = on.filter((t) => t.phase === "done");
   const boxes = toShoot.reduce((a, t) => a + askedOf(t), 0);
 
   return (
@@ -38,11 +46,11 @@ export function TrialHub({ trials }: { trials: TrialSummary[] }) {
           <h1 className="text-2xl font-semibold tracking-tight">Winner hub</h1>
           <p className="mt-1 max-w-xl text-sm text-white/60">
             Outliers reshot in three rounds — outfits, locations, hooks — until the pattern shows. Start one from a reel on the
-            Accounts tab.
+            Accounts tab, or add a running reel with the + card.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Stat value={live.filter((t) => t.phase !== "done").length} label="running" />
+          <Stat value={toShoot.length + running.length} label="running" />
           <Stat value={boxes} label="boxes to shoot" tone="amber" />
           <Stat value={done.length} label="patterns found" tone="green" />
         </div>
@@ -55,17 +63,23 @@ export function TrialHub({ trials }: { trials: TrialSummary[] }) {
           ))}
         </Section>
       )}
-      {running.length > 0 && (
-        <Section title="Running" hint="nothing asked right now">
-          {running.map((t) => (
+      <Section
+        title="Running"
+        hint={
+          toShoot.length + running.length === 0 ? "nothing running — add a reel that is going viral" : "nothing asked right now"
+        }
+      >
+        {running.map((t) => (
+          <TrialCard key={t.id} t={t} />
+        ))}
+        <AddReelCard />
+      </Section>
+      {paused.length > 0 && (
+        <Section title="Paused" hint="out of SHOOTING until resumed">
+          {paused.map((t) => (
             <TrialCard key={t.id} t={t} />
           ))}
         </Section>
-      )}
-      {toShoot.length + running.length === 0 && (
-        <p className="rounded-3xl border border-dashed border-white/15 px-4 py-8 text-center text-sm text-white/50">
-          No Trial-Maxxing running. When a reel goes viral, start one from the Accounts tab.
-        </p>
       )}
       {done.length > 0 && (
         <Section title="Patterns found" hint="every round decided">
@@ -95,7 +109,11 @@ export function TrialHub({ trials }: { trials: TrialSummary[] }) {
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-medium">{t.name}</p>
                   <p className="text-[11px] text-white/45">
-                    {shotOf(t)} shot · started {new Date(t.createdAt).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}
+                    {shotOf(t)} shot · started{" "}
+                    {new Date(t.createdAt).toLocaleDateString("en-GB", {
+                      day: "numeric",
+                      month: "short",
+                    })}
                   </p>
                 </div>
                 <ChevronRight className="h-4 w-4 text-white/40" />
@@ -115,7 +133,7 @@ function Stat({ value, label, tone }: { value: number; label: string; tone?: "am
         className={cn(
           "text-lg font-semibold tabular-nums",
           tone === "amber" && value > 0 && "text-amber-300",
-          tone === "green" && value > 0 && "text-emerald-300"
+          tone === "green" && value > 0 && "text-emerald-300",
         )}
       >
         {value}
@@ -140,73 +158,92 @@ function Section({ title, hint, children }: { title: string; hint: string; child
 function TrialCard({ t }: { t: TrialSummary }) {
   const asked = askedOf(t);
   const r = ROUND[t.phase];
+  const isPaused = t.status === "paused";
+  const pausable = isPaused || (t.status === "active" && t.phase !== "done");
   return (
-    <Link
-      href={`/trials/${t.id}`}
-      className="group flex items-stretch gap-4 rounded-3xl border border-border/50 bg-card p-3 transition-transform hover:-translate-y-0.5"
-    >
-      <div className="relative aspect-[9/16] w-20 shrink-0 overflow-hidden rounded-2xl bg-black/40">
-        {t.cover && <img src={t.cover} alt="" className="h-full w-full object-cover" />}
-        {t.views != null && (
-          <span className="absolute inset-x-1 bottom-1 rounded-full bg-black/55 px-1.5 py-0.5 text-center text-[10px] font-semibold tabular-nums text-white backdrop-blur-sm">
-            ▶ {compact(t.views)}
-          </span>
+    <div className="relative">
+      <Link
+        href={`/trials/${t.id}`}
+        className={cn(
+          "group flex items-stretch gap-4 rounded-3xl border border-border/50 bg-card p-3 transition-transform hover:-translate-y-0.5",
+          isPaused && "opacity-60 hover:opacity-100",
         )}
-      </div>
-      <div className="flex min-w-0 flex-1 flex-col gap-2 py-0.5">
-        <div className="flex items-start justify-between gap-2">
-          <div className="min-w-0">
-            <p className="truncate text-sm font-semibold">{t.name}</p>
-            <p className="mt-0.5 flex items-center gap-1.5 text-[11px] text-white/55">
-              <AccountAvatar src={t.avatar} platform={t.platform} label={t.accountLabel} size={16} />
-              <span className="truncate">{t.accountLabel}</span>
-              {t.lift != null && t.lift > 1 && <span className="shrink-0 text-emerald-300">{Math.round(t.lift)}×</span>}
-            </p>
-          </div>
-          {asked > 0 && (
-            <span className="shrink-0 rounded-full bg-amber-400/15 px-2 py-0.5 text-[10px] font-semibold text-amber-300">
-              {asked} to shoot
+      >
+        <div className="relative aspect-[9/16] w-20 shrink-0 overflow-hidden rounded-2xl bg-black/40">
+          {t.cover && <img src={t.cover} alt="" className="h-full w-full object-cover" />}
+          {t.views != null && (
+            <span className="absolute inset-x-1 bottom-1 rounded-full bg-black/55 px-1.5 py-0.5 text-center text-[10px] font-semibold tabular-nums text-white backdrop-blur-sm">
+              ▶ {compact(t.views)}
             </span>
           )}
         </div>
-
-        {/* One row per round: a box per variation, green once shot, gold for the winner. */}
-        <div className="space-y-1">
-          {t.rounds.map((rd) => (
-            <div key={rd.dimension} className="flex items-center gap-1.5">
-              <span className="w-4 shrink-0 text-center text-xs" title={rd.title}>
-                {rd.emoji}
-              </span>
-              <div className="flex flex-1 gap-1">
-                {rd.cells.length === 0 ? (
-                  <span className="h-1.5 flex-1 rounded-full bg-white/5" />
-                ) : (
-                  rd.cells.map((c, i) => (
-                    <span
-                      key={i}
-                      className={cn(
-                        "h-1.5 flex-1 rounded-full",
-                        c.state === "empty" ? "bg-white/10" : c.state === "takes" ? "bg-emerald-400/40" : "bg-emerald-400",
-                        c.winner ? "ring-2 ring-amber-400" : c.requested && "ring-1 ring-amber-300/80"
-                      )}
-                    />
-                  ))
-                )}
-              </div>
-              <span className="w-7 shrink-0 text-right text-[10px] tabular-nums text-white/45">
-                {rd.cells.filter((c) => c.state !== "empty" && c.state !== "takes").length}/{rd.cells.length}
-              </span>
+        <div className="flex min-w-0 flex-1 flex-col gap-2 py-0.5">
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <p className="truncate text-sm font-semibold">{t.name}</p>
+              <p className="mt-0.5 flex items-center gap-1.5 text-[11px] text-white/55">
+                <AccountAvatar src={t.avatar} platform={t.platform} label={t.accountLabel} size={16} />
+                <span className="truncate">{t.accountLabel}</span>
+                {t.lift != null && t.lift > 1 && <span className="shrink-0 text-emerald-300">{Math.round(t.lift)}×</span>}
+              </p>
             </div>
-          ))}
-        </div>
+            {asked > 0 && (
+              <span className="shrink-0 rounded-full bg-amber-400/15 px-2 py-0.5 text-[10px] font-semibold text-amber-300">
+                {asked} to shoot
+              </span>
+            )}
+          </div>
 
-        <p className="mt-auto flex items-center justify-between text-[11px] text-white/50">
-          <span>{t.phase === "done" ? "All rounds decided" : `Round ${r.n}/3 · ${r.label}`}</span>
-          <span className="flex items-center font-medium text-white">
-            Open <ChevronRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
-          </span>
-        </p>
-      </div>
-    </Link>
+          {/* One row per round: a box per variation, green once shot, gold for the winner. */}
+          <div className="space-y-1">
+            {t.rounds.map((rd) => (
+              <div key={rd.dimension} className="flex items-center gap-1.5">
+                <span className="w-4 shrink-0 text-center text-xs" title={rd.title}>
+                  {rd.emoji}
+                </span>
+                <div className="flex flex-1 gap-1">
+                  {rd.cells.length === 0 ? (
+                    <span className="h-1.5 flex-1 rounded-full bg-white/5" />
+                  ) : (
+                    rd.cells.map((c, i) => (
+                      <span
+                        key={i}
+                        className={cn(
+                          "h-1.5 flex-1 rounded-full",
+                          c.state === "empty" ? "bg-white/10" : c.state === "takes" ? "bg-emerald-400/40" : "bg-emerald-400",
+                          c.winner ? "ring-2 ring-amber-400" : c.requested && "ring-1 ring-amber-300/80",
+                        )}
+                      />
+                    ))
+                  )}
+                </div>
+                <span className="w-7 shrink-0 text-right text-[10px] tabular-nums text-white/45">
+                  {rd.cells.filter((c) => c.state !== "empty" && c.state !== "takes").length}/{rd.cells.length}
+                </span>
+              </div>
+            ))}
+          </div>
+
+          <p className="mt-auto flex items-center justify-between text-[11px] text-white/50">
+            <span>
+              {isPaused ? "Paused · " : ""}
+              {t.phase === "done" ? "All rounds decided" : `Round ${r.n}/3 · ${r.label}`}
+            </span>
+            {pausable ? (
+              <span className="h-7 w-24" aria-hidden />
+            ) : (
+              <span className="flex items-center font-medium text-white">
+                Open <ChevronRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
+              </span>
+            )}
+          </p>
+        </div>
+      </Link>
+      {pausable && (
+        <div className="absolute bottom-3 right-3">
+          <PauseButton trialId={t.id} paused={isPaused} />
+        </div>
+      )}
+    </div>
   );
 }

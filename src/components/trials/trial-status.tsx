@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Loader2 } from "lucide-react";
 import { decideTrialProposal } from "@/app/(app)/trials/actions";
+import { PauseButton } from "@/components/trials/trial-hub-controls";
 
 /**
  * Above a trial that is not simply running: a proposal waiting for the
@@ -81,6 +82,22 @@ export function TrialStatus({
           </div>
         ) : (
           <p className="mt-2 text-xs text-muted-foreground">A manager decides this.</p>
+        )}
+      </div>
+    );
+  }
+
+  if (status === "paused") {
+    return (
+      <div className="mx-auto flex max-w-5xl items-center gap-3 rounded-2xl border border-border/50 bg-muted/30 px-4 py-3 text-sm">
+        <span>
+          <span className="font-semibold">Paused.</span>
+          <span className="ml-1.5 text-muted-foreground">Out of SHOOTING until it runs again; everything shot stays.</span>
+        </span>
+        {staff && (
+          <span className="ml-auto shrink-0">
+            <PauseButton trialId={trialId} paused />
+          </span>
         )}
       </div>
     );

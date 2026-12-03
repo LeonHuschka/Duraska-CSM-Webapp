@@ -54,7 +54,7 @@ function touch(trialId: string) {
  * today, its eighteen empty cells, and a word to the model in Telegram.
  * Starting it twice on the same reel opens the one that exists.
  */
-export async function createTrial(input: { accountId: string; shortcode: string }) {
+export async function createTrial(input: { accountId: string; shortcode: string; start?: boolean }) {
   const supabase = await createClient();
   const personaId = await requireActivePersonaId();
   const me = await who(supabase, personaId);
@@ -100,9 +100,11 @@ export async function createTrial(input: { accountId: string; shortcode: string 
   if (decision.kind === "family") {
     return { error: `This reel is already in Trial-Maxxing (${decision.why})`, id: decision.trialId };
   }
+  // Added by hand in the hub, it runs straight away beside the running one.
+  const open = decision.kind === "open" || !!input.start;
   const res = await ensureTrial(supabase, {
-    status: decision.kind === "open" ? "active" : "proposed",
-    replacesTrialId: decision.kind === "open" ? null : decision.currentId,
+    status: open ? "active" : "proposed",
+    replacesTrialId: open ? null : decision.currentId,
     personaId,
     accountId: input.accountId,
     platform: account?.platform ?? "instagram",
@@ -359,6 +361,129 @@ export async function decideTrialProposal(trialId: string, replace: boolean) {
   const res = await decideProposal(supabase, trialId, replace);
   touch(trialId);
   return res;
+}
+
+/**
+ * Pause a winner, or let it run again. Paused it keeps every box and take
+ * but leaves SHOOTING and the dashboard, and its upload links stop.
+ */
+export async function pauseTrial(trialId: string, paused: boolean) {
+  const supabase = await createClient();
+  const personaId = await requireActivePersonaId();
+  const me = await who(supabase, personaId);
+  if (!me?.staff) return { error: "Only owners and managers can pause a trial" };
+  const { data, error } = await supabase
+    .from("trials")
+    .update({ status: paused ? "paused" : "active", updated_at: new Date().toISOString() })
+    .eq("id", trialId)
+    .eq("persona_id", personaId)
+    .eq("status", paused ? "active" : "paused")
+    .select("id");
+  if (error) return { error: error.message };
+  if (!data?.length) return { error: paused ? "It is not running" : "It is not paused" };
+  touch(trialId);
+  await shootListOf(trialId);
+  return { error: null };
+}
+
+/** A reel of ours that is running now, to put into Trial-Maxxing by hand. */
+export type RunningReel = {
+  accountId: string;
+  shortcode: string;
+  account: string;
+  cover: string | null;
+  views: number;
+  lift: number | null;
+  postedAt: string | null;
+};
+
+/**
+ * The persona's reels as the scrape last read them, biggest lift first:
+ * what is running well on each account and not yet in Trial-Maxxing.
+ */
+export async function listRunningReels(): Promise<{ error: string | null; reels: RunningReel[] }> {
+  const supabase = await createClient();
+  const personaId = await requireActivePersonaId();
+  const me = await who(supabase, personaId);
+  if (!me?.staff) return { error: "Only owners and managers can start Trial-Maxxing", reels: [] };
+  const since = new Date(Date.now() - 45 * 86_400_000).toISOString();
+  const [{ data: rows }, { data: accounts }, { data: trials }] = await Promise.all([
+    supabase
+      .from("reel_metrics")
+      .select("account_id, shortcode, views, cover_path, posted_at")
+      .eq("persona_id", personaId)
+      .eq("source", "scrape")
+      .not("views", "is", null)
+      .not("shortcode", "is", null)
+      .gte("captured_at", since)
+      .order("captured_at", { ascending: false })
+      .limit(8000),
+    supabase.from("accounts").select("id, handle, display_name").eq("persona_id", personaId),
+    supabase.from("trials").select("shortcode, status").eq("persona_id", personaId),
+  ]);
+  const taken = new Set((trials ?? []).filter((t) => t.status !== "dismissed").map((t) => t.shortcode));
+  const names = new Map((accounts ?? []).map((a) => [a.id, a.display_name || accountLabel(a.handle)]));
+  // The newest count of each reel, then what is usual on its account.
+  const latest = new Map<string, { accountId: string; shortcode: string; views: number; cover: string | null; postedAt: string | null }>();
+  for (const r of rows ?? []) {
+    if (!r.account_id || !r.shortcode || !names.has(r.account_id)) continue;
+    const key = `${r.account_id}|${r.shortcode}`;
+    if (!latest.has(key))
+      latest.set(key, { accountId: r.account_id, shortcode: r.shortcode, views: Number(r.views), cover: r.cover_path, postedAt: r.posted_at });
+  }
+  const perAccount = new Map<string, number[]>();
+  for (const r of Array.from(latest.values())) {
+    if (r.views <= 0) continue;
+    perAccount.set(r.accountId, [...(perAccount.get(r.accountId) ?? []), r.views]);
+  }
+  const median = (xs: number[]) => {
+    const v = [...xs].sort((a, b) => a - b);
+    return v.length ? (v.length % 2 ? v[(v.length - 1) / 2] : (v[v.length / 2 - 1] + v[v.length / 2]) / 2) : 0;
+  };
+  const medians = new Map(Array.from(perAccount.entries()).map(([id, xs]) => [id, median(xs)]));
+  const picked = Array.from(latest.values())
+    .filter((r) => !taken.has(r.shortcode) && r.views > 0)
+    .map((r) => {
+      const m = medians.get(r.accountId) ?? 0;
+      return { ...r, lift: m > 0 ? Math.round((r.views / m) * 10) / 10 : null };
+    })
+    .sort((a, b) => (b.lift ?? 0) - (a.lift ?? 0) || b.views - a.views)
+    .slice(0, 30);
+  const covers = picked.map((r) => r.cover).filter((p): p is string => !!p);
+  const { data: signed } = covers.length
+    ? await supabase.storage.from("content-assets").createSignedUrls(covers, 3600)
+    : { data: [] };
+  const url = new Map((signed ?? []).map((x) => [x.path, x.signedUrl]));
+  return {
+    error: null,
+    reels: picked.map((r) => ({
+      accountId: r.accountId,
+      shortcode: r.shortcode,
+      account: names.get(r.accountId) ?? "",
+      cover: r.cover ? url.get(r.cover) ?? null : null,
+      views: r.views,
+      lift: r.lift,
+      postedAt: r.postedAt,
+    })),
+  };
+}
+
+/** Put a running reel into Trial-Maxxing from its link: the account is whichever of ours it was read from. */
+export async function addReelByLink(link: string) {
+  const supabase = await createClient();
+  const personaId = await requireActivePersonaId();
+  const shortcode = link.trim().match(/(?:reels?|p|tv)\/([A-Za-z0-9_-]+)/)?.[1] ?? (/^[A-Za-z0-9_-]{6,}$/.test(link.trim()) ? link.trim() : null);
+  if (!shortcode) return { error: "That is not a reel link", id: null };
+  const { data: row } = await supabase
+    .from("reel_metrics")
+    .select("account_id")
+    .eq("persona_id", personaId)
+    .eq("shortcode", shortcode)
+    .not("account_id", "is", null)
+    .limit(1)
+    .maybeSingle();
+  if (!row?.account_id) return { error: "That reel has not been read from one of her accounts yet", id: null };
+  return createTrial({ accountId: row.account_id, shortcode, start: true });
 }
 
 export async function archiveTrial(trialId: string) {

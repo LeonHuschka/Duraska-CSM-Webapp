@@ -348,6 +348,8 @@ export type TrialSummary = {
   views: number | null;
   lift: number | null;
   phase: Phase;
+  /** active, paused or proposed. */
+  status: string;
   /** In the current round: shot (finished or further), posted, still to shoot. */
   shot: number;
   posted: number;
@@ -400,6 +402,7 @@ export async function listTrials(supabase: Sb, personaId: string, includeDone = 
       views: t.views,
       lift: t.lift,
       phase: t.phase,
+      status: t.status,
       shot: row.filter((c) => c.state === "finished" || c.state === "edited" || c.state === "posted").length,
       posted: row.filter((c) => c.state === "posted").length,
       started: row.filter((c) => c.state === "takes").length,

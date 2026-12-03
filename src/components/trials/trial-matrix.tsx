@@ -194,7 +194,7 @@ export function TrialMatrix({
         />
       ))}
 
-      {staff && trial.status === "active" && (
+      {staff && (trial.status === "active" || trial.status === "paused") && (
         <div className="text-center">
           <button
             type="button"
