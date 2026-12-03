@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { readShootToken } from "@/lib/shoot-token";
 import { notePlain } from "@/lib/shoot-list";
-import { DIM_META, cellName, loadTrial, referenceVideos, roundBrief, winnersOf } from "@/lib/trials";
+import { cellName, loadTrial, metaOf, referenceVideos, roundBrief, winnersOf } from "@/lib/trials";
 import { ShootUpload } from "@/components/shoot/shoot-upload";
 import { BriefPoints } from "@/components/trials/brief-points";
 import { ReferenceVideos } from "@/components/shoot/reference-videos";
@@ -95,20 +95,22 @@ async function CellPage({ token, cellId }: { token: string; cellId: string }) {
   if (!view || !cell) notFound();
   // Any round can be shot while the trial runs — the team asks ahead.
   const running = view.status === "active";
-  const brief = roundBrief(cell.dimension, winnersOf(view), view.cells.filter((c) => c.dimension === cell.dimension).length);
+  const brief = roundBrief(cell.dimension, winnersOf(view), view.cells.filter((c) => c.dimension === cell.dimension).length, view.mode);
+  const meta = metaOf(view.mode, cell.dimension);
+  const versions = view.mode === "versions";
 
   return (
     <main className="mx-auto min-h-dvh max-w-md space-y-5 bg-background px-4 pb-16 pt-6">
       <div>
         <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-          🧪 Trial-Maxxing{view.account ? ` · ${view.account.label}` : ""}
+          {versions ? "💡 New versions" : "🧪 Trial-Maxxing"}{view.account ? ` · ${view.account.label}` : ""}
         </p>
         <h1 className="mt-1 text-xl font-semibold">
-          {DIM_META[cell.dimension].emoji} {cellName(cell)}
+          {meta.emoji} {cellName(cell, view.mode)}
           {cell.title ? ` — ${cell.title}` : ""}
         </h1>
         <p className="mt-1 text-xs text-muted-foreground">
-          Round {DIM_META[cell.dimension].round} · {cell.takes} take{cell.takes === 1 ? "" : "s"} in so far
+          {versions ? "New version" : `Round ${meta.round}`} · {cell.takes} take{cell.takes === 1 ? "" : "s"} in so far
           {cell.state !== "empty" && cell.state !== "takes" ? " · with the editor" : ""}
         </p>
       </div>
@@ -120,7 +122,7 @@ async function CellPage({ token, cellId }: { token: string; cellId: string }) {
         </a>
       )}
 
-      {cell.brief && <BriefPoints name={cellName(cell)} brief={cell.brief} />}
+      {cell.brief && <BriefPoints name={cellName(cell, view.mode)} brief={cell.brief} />}
       <div className="rounded-xl border border-border/50 bg-card p-3">
         <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">This round</p>
         <p className="mt-1 text-sm">{brief}</p>

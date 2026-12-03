@@ -54,7 +54,7 @@ export default async function TrialPage({
   }
   // Each round as big as it is — rounds need not be the same size.
   const briefs = Object.fromEntries(
-    DIMENSIONS.map((d) => [d, roundBrief(d, w, t.cells.filter((c) => c.dimension === d).length)])
+    DIMENSIONS.map((d) => [d, roundBrief(d, w, t.cells.filter((c) => c.dimension === d).length, t.mode)])
   ) as Record<Dimension, string>;
   const { data: persona } = await supabase.from("personas").select("trial_reshoots").eq("id", t.personaId).maybeSingle();
 
@@ -83,9 +83,13 @@ export default async function TrialPage({
         sourceTitle: t.sourceTitle,
         phase: t.phase,
         status: t.status,
+        mode: t.mode,
         reshoots: persona?.trial_reshoots ?? t.reshoots,
         // The team's notes stay off the model's page.
-        cells: staff && !preview ? t.cells : t.cells.map((c) => ({ ...c, notes: null })),
+        cells: (staff && !preview ? t.cells : t.cells.map((c) => ({ ...c, notes: null }))).map((c) => ({
+          ...c,
+          versions: t.mode === "versions",
+        })),
         briefs,
       }}
       staff={staff && !preview}

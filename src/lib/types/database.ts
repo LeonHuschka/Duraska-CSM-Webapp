@@ -1208,6 +1208,7 @@ export type Database = {
           lift: number | null;
           source_request_id: string | null;
           phase: string;
+          mode: string;
           status: string;
           message_id: number | null;
           video_path: string | null;
@@ -1233,6 +1234,7 @@ export type Database = {
           lift?: number | null;
           source_request_id?: string | null;
           phase?: string;
+          mode?: string;
           status?: string;
           message_id?: number | null;
           video_path?: string | null;
@@ -1258,6 +1260,7 @@ export type Database = {
           lift?: number | null;
           source_request_id?: string | null;
           phase?: string;
+          mode?: string;
           status?: string;
           message_id?: number | null;
           video_path?: string | null;

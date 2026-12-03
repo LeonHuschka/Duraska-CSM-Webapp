@@ -38,6 +38,16 @@ export const DIM_META: Record<Dimension, { title: string; one: string; many: str
   hook: { title: "Hooks", one: "Hook", many: "hooks", emoji: "🪝", round: 3 },
 };
 
+/**
+ * How a winner is worked. "maxxing" is the three rounds; "versions" is one
+ * row of new ideas the team writes out, each box its own — kept in the
+ * outfit row of the table, and never advanced.
+ */
+export type TrialMode = "maxxing" | "versions";
+export const VERSIONS_META = { title: "New versions", one: "Version", many: "versions", emoji: "💡", round: 1 } as const;
+export const metaOf = (mode: TrialMode | string | null | undefined, d: Dimension) => (mode === "versions" ? VERSIONS_META : DIM_META[d]);
+export const dimsOf = (mode: TrialMode | string | null | undefined): Dimension[] => (mode === "versions" ? ["outfit"] : [...DIMENSIONS]);
+
 export type CellState = "empty" | "takes" | "finished" | "edited" | "posted";
 
 export type CellView = {
@@ -88,6 +98,7 @@ export type TrialView = {
   sourceTitle: string | null;
   phase: Phase;
   status: string;
+  mode: TrialMode;
   createdAt: string;
   /** Reshoots per round. */
   reshoots: number;
@@ -97,7 +108,8 @@ export type TrialView = {
 export const phaseIndex = (p: Phase) => (p === "done" ? 3 : DIMENSIONS.indexOf(p));
 
 /** What she is asked to do in a round, given what won before it. */
-export function roundBrief(d: Dimension, winners: { outfit: string[]; location: string[] }, n = 6): string {
+export function roundBrief(d: Dimension, winners: { outfit: string[]; location: string[] }, n = 6, mode?: TrialMode | string): string {
+  if (mode === "versions") return `New versions of the winner — ${n} new ideas, each box its own. Read what each box asks for.`;
   const list = (xs: string[]) => xs.join(" or ");
   if (d === "outfit") return `Same location, same hook as the outlier — only the outfit changes. ${n} different outfits.`;
   if (d === "location") {
@@ -112,8 +124,8 @@ export function roundBrief(d: Dimension, winners: { outfit: string[]; location: 
 /** Reshoots a round may have. */
 export const MAX_RESHOOTS = 12;
 
-export function cellName(c: { dimension: Dimension; slot: number; label: string | null }): string {
-  return c.label?.trim() ? c.label.trim() : `${DIM_META[c.dimension].one} ${c.slot}`;
+export function cellName(c: { dimension: Dimension; slot: number; label: string | null }, mode?: TrialMode | string): string {
+  return c.label?.trim() ? c.label.trim() : `${metaOf(mode, c.dimension).one} ${c.slot}`;
 }
 
 /** Everything the trial page draws, in one read. */
@@ -186,6 +198,7 @@ export async function loadTrial(supabase: Sb, trialId: string): Promise<TrialVie
     sourceTitle,
     phase: t.phase as Phase,
     status: t.status,
+    mode: t.mode === "versions" ? "versions" : "maxxing",
     createdAt: t.created_at,
     reshoots: t.reshoots ?? 6,
     cells: views,
@@ -350,6 +363,7 @@ export type TrialSummary = {
   phase: Phase;
   /** active, paused or proposed. */
   status: string;
+  mode: TrialMode;
   /** In the current round: shot (finished or further), posted, still to shoot. */
   shot: number;
   posted: number;
@@ -403,17 +417,18 @@ export async function listTrials(supabase: Sb, personaId: string, includeDone = 
       lift: t.lift,
       phase: t.phase,
       status: t.status,
+      mode: t.mode,
       shot: row.filter((c) => c.state === "finished" || c.state === "edited" || c.state === "posted").length,
       posted: row.filter((c) => c.state === "posted").length,
       started: row.filter((c) => c.state === "takes").length,
       toShoot: row.filter((c) => c.state === "empty" || c.state === "takes").length,
       total: row.length,
-      brief: t.phase === "done" ? "Pattern found" : roundBrief(dim, winners, row.length),
+      brief: t.phase === "done" ? "Pattern found" : roundBrief(dim, winners, row.length, t.mode),
       createdAt: t.createdAt,
-      rounds: DIMENSIONS.map((d) => ({
+      rounds: dimsOf(t.mode).map((d) => ({
         dimension: d,
-        emoji: DIM_META[d].emoji,
-        title: DIM_META[d].title,
+        emoji: metaOf(t.mode, d).emoji,
+        title: metaOf(t.mode, d).title,
         cells: t.cells
           .filter((c) => c.dimension === d)
           .sort((a, b) => a.slot - b.slot)
@@ -457,8 +472,8 @@ export function referenceVideos(view: TrialView, cell: Pick<CellView, "id" | "di
 }
 
 /** The names of the cells marked winner in the decided rounds. */
-export function winnersOf(t: Pick<TrialView, "cells">): { outfit: string[]; location: string[]; hook: string[] } {
-  const pick = (d: Dimension) => t.cells.filter((c) => c.dimension === d && c.winner).map(cellName);
+export function winnersOf(t: Pick<TrialView, "cells"> & { mode?: TrialMode }): { outfit: string[]; location: string[]; hook: string[] } {
+  const pick = (d: Dimension) => t.cells.filter((c) => c.dimension === d && c.winner).map((c) => cellName(c, t.mode));
   return { outfit: pick("outfit"), location: pick("location"), hook: pick("hook") };
 }
 
@@ -488,6 +503,7 @@ export async function ensureTrial(
     /** "proposed" waits for the team to decide whether it replaces the running trial. */
     status?: "active" | "proposed";
     replacesTrialId?: string | null;
+    mode?: TrialMode;
   }
 ): Promise<{ id: string | null; created: boolean; error: string | null }> {
   const { data: existing } = await supabase
@@ -518,11 +534,12 @@ export async function ensureTrial(
       created_by: input.createdBy ?? null,
       status: input.status ?? "active",
       replaces_trial_id: input.replacesTrialId ?? null,
+      mode: input.mode ?? "maxxing",
     })
     .select("id")
     .single();
   if (error || !trial) return { id: null, created: false, error: error?.message ?? "could not start" };
-  const cells = DIMENSIONS.flatMap((d) =>
+  const cells = dimsOf(input.mode).flatMap((d) =>
     Array.from({ length: reshoots }, (_, i) => ({ trial_id: trial.id, dimension: d, slot: i + 1 }))
   );
   const { error: cellErr } = await supabase.from("trial_cells").insert(cells);

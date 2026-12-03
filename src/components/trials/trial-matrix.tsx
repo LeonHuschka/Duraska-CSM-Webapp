@@ -1,7 +1,7 @@
 "use client";
 
 /* eslint-disable @next/next/no-img-element */
-import { useCallback, useEffect, useRef, useState, useTransition } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { toast } from "sonner";
@@ -32,6 +32,7 @@ import {
   requestCell,
   setDefaultReshoots,
   setTrialNickname,
+  setTrialMode,
   fetchOutlierVideo,
   finishCell,
   openCellJob,
@@ -65,6 +66,8 @@ export type MatrixCell = {
   brief: string | null;
   notes: string | null;
   requestedAt: string | null;
+  /** A box of a new-versions winner: called "Version n". */
+  versions?: boolean;
 };
 export type MatrixTrial = {
   id: string;
@@ -80,6 +83,8 @@ export type MatrixTrial = {
   sourceTitle: string | null;
   phase: Phase;
   status: string;
+  /** Trial-Maxxing in three rounds, or one row of new versions. */
+  mode: TrialMode;
   /** Reshoots per round. */
   reshoots: number;
   cells: MatrixCell[];
@@ -87,6 +92,15 @@ export type MatrixTrial = {
 };
 
 const DIMS: Dimension[] = ["outfit", "location", "hook"];
+export type TrialMode = "maxxing" | "versions";
+const VERSIONS = { title: "New versions", one: "Version", emoji: "💡" };
+// Which way the open trial is worked: its rows and their names follow it.
+const ModeCtx = createContext<TrialMode>("maxxing");
+function useMeta() {
+  const mode = useContext(ModeCtx);
+  return (d: Dimension) => (mode === "versions" ? VERSIONS : META[d]);
+}
+const dimsOf = (mode: TrialMode) => (mode === "versions" ? DIMS.slice(0, 1) : DIMS);
 const META: Record<Dimension, { title: string; one: string; emoji: string }> = {
   outfit: { title: "Outfits", one: "Outfit", emoji: "👗" },
   location: { title: "Locations", one: "Location", emoji: "📍" },
@@ -95,7 +109,8 @@ const META: Record<Dimension, { title: string; one: string; emoji: string }> = {
 const nf = new Intl.NumberFormat("de-DE");
 const short = (n: number) =>
   n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1).replace(/\.0$/, "")}M` : n >= 10_000 ? `${Math.round(n / 1000)}k` : nf.format(n);
-const name = (c: Pick<MatrixCell, "dimension" | "slot" | "label">) => c.label?.trim() || `${META[c.dimension].one} ${c.slot}`;
+const name = (c: Pick<MatrixCell, "dimension" | "slot" | "label" | "versions">) =>
+  c.label?.trim() || `${c.versions ? VERSIONS.one : META[c.dimension].one} ${c.slot}`;
 const phaseIdx = (p: Phase) => (p === "done" ? 3 : DIMS.indexOf(p));
 const doneCount = (row: MatrixCell[]) => row.filter((c) => c.state !== "empty" && c.state !== "takes").length;
 const totalPlays = (c: MatrixCell) => c.plays.reduce((a, p) => a + p.views, 0);
@@ -150,14 +165,15 @@ export function TrialMatrix({
 
   if (!staff) {
     return (
-      <>
+      <ModeCtx.Provider value={trial.mode}>
         <ModelTrial trial={trial} backHref={backHref} preview={preview} onOpen={setOpenId} />
         <CellSheet cell={open} trial={trial} staff={false} onClose={() => setOpenId(null)} onChanged={refresh} />
-      </>
+      </ModeCtx.Provider>
     );
   }
 
   return (
+    <ModeCtx.Provider value={trial.mode}>
     <div className="mx-auto max-w-6xl space-y-4 pb-16">
       <div className="flex items-center justify-between gap-3">
         <Link href={backHref} className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
@@ -178,7 +194,7 @@ export function TrialMatrix({
 
       <Header trial={trial} winners={winners} staff={staff} onChanged={refresh} />
 
-      {DIMS.map((d, i) => (
+      {dimsOf(trial.mode).map((d, i) => (
         <Round
           key={d}
           d={d}
@@ -213,6 +229,7 @@ export function TrialMatrix({
 
       <CellSheet cell={open} trial={trial} staff={staff} onClose={() => setOpenId(null)} onChanged={refresh} />
     </div>
+    </ModeCtx.Provider>
   );
 }
 
@@ -302,6 +319,44 @@ function ReelPlayer({
   );
 }
 
+/**
+ * Trial-Maxxing or new versions: three rounds that each change one thing,
+ * or one row of new ideas the team writes out, one per box.
+ */
+function ModeSwitch({ trial, onChanged }: { trial: MatrixTrial; onChanged: () => void }) {
+  const [busy, start] = useTransition();
+  const pick = (mode: TrialMode) =>
+    start(async () => {
+      if (mode === trial.mode) return;
+      const r = await setTrialMode(trial.id, mode);
+      if (r.error) return void toast.error(r.error);
+      toast.success(mode === "versions" ? "Now new versions — write an idea into each box" : "Now Trial-Maxxing in three rounds");
+      onChanged();
+    });
+  const options: [TrialMode, string][] = [
+    ["maxxing", "🧪 Trial Maxxing"],
+    ["versions", "💡 New Versions"],
+  ];
+  return (
+    <div className="inline-flex w-fit items-center gap-1 rounded-full bg-muted/50 p-1 text-xs">
+      {options.map(([m, label]) => (
+        <button
+          key={m}
+          type="button"
+          disabled={busy}
+          onClick={() => pick(m)}
+          className={`rounded-full px-3 py-1 font-medium transition-colors ${
+            trial.mode === m ? "bg-foreground text-background" : "text-muted-foreground hover:text-foreground"
+          }`}
+        >
+          {label}
+        </button>
+      ))}
+      {busy && <Loader2 className="mx-1 h-3.5 w-3.5 animate-spin" />}
+    </div>
+  );
+}
+
 /** The name she knows the reel by — in SHOOTING in place of the account. */
 function NicknameField({ trial, onChanged }: { trial: MatrixTrial; onChanged: () => void }) {
   const [v, setV] = useState(trial.nickname ?? "");
@@ -349,6 +404,7 @@ function Header({
   staff: boolean;
   onChanged: () => void;
 }) {
+  const meta = useMeta();
   const pIdx = phaseIdx(trial.phase);
   const median = trial.account?.median ?? null;
   return (
@@ -383,10 +439,12 @@ function Header({
             </a>
           )}
         </div>
+        {staff && <ModeSwitch trial={trial} onChanged={onChanged} />}
         {staff && <NicknameField trial={trial} onChanged={onChanged} />}
         {trial.caption && <p className="line-clamp-2 text-xs text-muted-foreground">{trial.caption}</p>}
 
         {/* Where it stands: one step per round, the winners as they are picked. */}
+        {trial.mode !== "versions" && (
         <div className="grid grid-cols-3 gap-2">
           {DIMS.map((d, i) => {
             const w = winners(d);
@@ -402,14 +460,15 @@ function Header({
                   Round {i + 1} · {state === "decided" ? "decided" : state === "now" ? "now" : "next"}
                 </p>
                 <p className="mt-0.5 truncate text-sm font-medium">
-                  {META[d].emoji} {w.length ? w.join(", ") : META[d].title}
+                  {meta(d).emoji} {w.length ? w.join(", ") : meta(d).title}
                 </p>
               </div>
             );
           })}
         </div>
+        )}
         <Overview trial={trial} />
-        {trial.phase === "done" && (
+        {trial.phase === "done" && trial.mode !== "versions" && (
           <p className="rounded-xl bg-emerald-500/10 px-3 py-2 text-sm text-emerald-300">
             Pattern found: {DIMS.map((d) => winners(d).join(" / ") || "—").join(" · ")}
           </p>
@@ -443,6 +502,7 @@ function Round({
   onOpen: (id: string) => void;
   onChanged: () => void;
 }) {
+  const meta = useMeta();
   const shot = doneCount(row);
   const posted = row.filter((c) => c.state === "posted").length;
   const [over, setOver] = useState(false);
@@ -469,7 +529,7 @@ function Round({
         e.preventDefault();
         const r = await moveCell(id, d);
         if (r.error) toast.error(r.error);
-        else toast.success(`Moved to ${META[d].title}`);
+        else toast.success(`Moved to ${meta(d).title}`);
         onChanged();
       }}
       className={`rounded-2xl border bg-card p-4 transition-colors ${
@@ -478,19 +538,21 @@ function Round({
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-[11px] uppercase tracking-wide text-muted-foreground">
-            Round {index + 1}
-            {state === "now" ? " · now" : state === "decided" ? " · decided" : ""}
-          </p>
+          {trial.mode !== "versions" && (
+            <p className="text-[11px] uppercase tracking-wide text-muted-foreground">
+              Round {index + 1}
+              {state === "now" ? " · now" : state === "decided" ? " · decided" : ""}
+            </p>
+          )}
           <h2 className="text-base font-semibold">
-            {META[d].emoji} {row.length} {META[d].title}
+            {meta(d).emoji} {row.length} {meta(d).title}
           </h2>
           <p className="mt-0.5 text-[11px] text-muted-foreground">
             {shot} of {row.length} shot · {posted} posted
             {winners.length > 0 && <span className="text-amber-300"> · winner: {winners.join(", ")}</span>}
           </p>
         </div>
-        {staff && state === "now" && <DecideButton trialId={trial.id} index={index} row={row} />}
+        {staff && state === "now" && trial.mode !== "versions" && <DecideButton trialId={trial.id} index={index} row={row} />}
       </div>
       {state !== "decided" && <p className="mt-2 text-xs leading-relaxed text-muted-foreground">{brief}</p>}
 
@@ -525,7 +587,7 @@ function Round({
               className="flex aspect-[9/16] w-full flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-border/70 text-muted-foreground transition-colors hover:border-primary/60 hover:text-foreground"
             >
               {adding ? <Loader2 className="h-5 w-5 animate-spin" /> : <Plus className="h-6 w-6" />}
-              <span className="text-[11px]">Add {META[d].one.toLowerCase()}</span>
+              <span className="text-[11px]">Add {meta(d).one.toLowerCase()}</span>
             </button>
             <button
               type="button"
@@ -784,6 +846,8 @@ function MoveMenu({
   next: string | null;
   onChanged: () => void;
 }) {
+  const mode = useContext(ModeCtx);
+  const meta = useMeta();
   const [busy, start] = useTransition();
   const [linking, setLinking] = useState(false);
   const run = (fn: () => Promise<{ error: string | null }>, ok: string) =>
@@ -811,9 +875,9 @@ function MoveMenu({
           → Move right
         </DropdownMenuItem>
         <DropdownMenuSeparator />
-        {DIMS.filter((d) => d !== c.dimension).map((d) => (
-          <DropdownMenuItem key={d} onClick={() => run(() => moveCell(c.id, d), `Moved to ${META[d].title}`)}>
-            {META[d].emoji} Move to {META[d].title}
+        {dimsOf(mode).filter((d) => d !== c.dimension).map((d) => (
+          <DropdownMenuItem key={d} onClick={() => run(() => moveCell(c.id, d), `Moved to ${meta(d).title}`)}>
+            {meta(d).emoji} Move to {meta(d).title}
           </DropdownMenuItem>
         ))}
         <DropdownMenuSeparator />
@@ -853,6 +917,7 @@ function LinkReelDialog({
   cellId: string | null;
   onChanged: () => void;
 }) {
+  const meta = useMeta();
   const [reels, setReels] = useState<LinkableReel[] | null>(null);
   const [q, setQ] = useState("");
   const [byPlays, setByPlays] = useState(false);
@@ -874,7 +939,7 @@ function LinkReelDialog({
     start(async () => {
       const res = await linkReel({ trialId, dimension, requestId: r.requestId, cellId });
       if (res.error) return void toast.error(res.error);
-      toast.success(`${r.title} is in ${META[dimension].title}`);
+      toast.success(`${r.title} is in ${meta(dimension).title}`);
       onClose();
       onChanged();
     });
@@ -883,7 +948,7 @@ function LinkReelDialog({
       <DialogContent className="max-h-[85dvh] max-w-3xl overflow-hidden">
         <DialogHeader>
           <DialogTitle>
-            {META[dimension].emoji} A reel shot already, into {META[dimension].title}
+            {meta(dimension).emoji} A reel shot already, into {meta(dimension).title}
           </DialogTitle>
         </DialogHeader>
         <div className="flex items-center gap-2">
@@ -1001,6 +1066,7 @@ const BULLET = "• ";
  * SHOOTING message in one go.
  */
 function BriefEditor({ c, onClose, onChanged }: { c: MatrixCell; onClose: () => void; onChanged: () => void }) {
+  const meta = useMeta();
   const [v, setV] = useState(c.brief?.trim() ? c.brief : BULLET);
   const [busy, start] = useTransition();
   const ref = useRef<HTMLTextAreaElement>(null);
@@ -1064,7 +1130,7 @@ function BriefEditor({ c, onClose, onChanged }: { c: MatrixCell; onClose: () => 
       <DialogContent className="max-w-lg">
         <DialogHeader>
           <DialogTitle className="text-base">
-            {META[c.dimension].emoji} {name(c)} — for the model
+            {meta(c.dimension).emoji} {name(c)} — for the model
           </DialogTitle>
         </DialogHeader>
         <p className="-mt-2 text-xs text-muted-foreground">
@@ -1101,6 +1167,7 @@ function BriefEditor({ c, onClose, onChanged }: { c: MatrixCell; onClose: () => 
 
 /** The variation's name, edited in place. */
 function NameField({ c, onChanged }: { c: MatrixCell; onChanged: () => void }) {
+  const meta = useMeta();
   const [v, setV] = useState(c.label ?? "");
   useEffect(() => setV(c.label ?? ""), [c.label]);
   const save = async () => {
@@ -1115,7 +1182,7 @@ function NameField({ c, onChanged }: { c: MatrixCell; onChanged: () => void }) {
       onChange={(e) => setV(e.target.value)}
       onBlur={save}
       onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
-      placeholder={`${META[c.dimension].one} ${c.slot} — name it`}
+      placeholder={`${meta(c.dimension).one} ${c.slot} — name it`}
       className="min-w-0 flex-1 truncate rounded bg-transparent text-sm font-medium outline-none placeholder:text-muted-foreground/70 hover:bg-muted/40 focus:bg-muted/60 focus:px-1"
     />
   );
@@ -1174,6 +1241,7 @@ function TextNote({
 }
 
 function DecideButton({ trialId, index, row }: { trialId: string; index: number; row: MatrixCell[] }) {
+  const meta = useMeta();
   const router = useRouter();
   const [busy, start] = useTransition();
   const picked = row.filter((c) => c.winner).length;
@@ -1188,13 +1256,13 @@ function DecideButton({ trialId, index, row }: { trialId: string; index: number;
         start(async () => {
           const r = await advanceTrial(trialId);
           if (r.error) toast.error(r.error);
-          else toast.success(next ? `${META[next].title} are open` : "Pattern found");
+          else toast.success(next ? `${meta(next).title} are open` : "Pattern found");
           router.refresh();
         })
       }
     >
       {busy ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Trophy className="mr-1.5 h-3.5 w-3.5" />}
-      {picked === 0 ? "Pick a winner to decide" : next ? `Decide · open ${META[next].title.toLowerCase()}` : "Decide · pattern found"}
+      {picked === 0 ? "Pick a winner to decide" : next ? `Decide · open ${meta(next).title.toLowerCase()}` : "Decide · pattern found"}
     </Button>
   );
 }
@@ -1249,6 +1317,7 @@ function ModelTrial({
   preview: boolean;
   onOpen: (id: string) => void;
 }) {
+  const meta = useMeta();
   const pIdx = phaseIdx(trial.phase);
   return (
     <div className="mx-auto max-w-md space-y-4 pb-16">
@@ -1286,13 +1355,15 @@ function ModelTrial({
         <div className="flex flex-col gap-2 rounded-2xl border border-border/50 bg-card p-2">
           <Overview trial={trial} compact />
           <p className="mt-auto px-1 text-[10px] text-muted-foreground">
-            Round {Math.min(pIdx + 1, 3)} of 3{trial.phase !== "done" ? ` · ${META[trial.phase].title}` : " · done"}
+            {trial.mode === "versions"
+              ? `${VERSIONS.emoji} ${VERSIONS.title}`
+              : `Round ${Math.min(pIdx + 1, 3)} of 3${trial.phase !== "done" ? ` · ${meta(trial.phase).title}` : " · done"}`}
           </p>
         </div>
       </div>
 
       {/* The rounds, small: the reels, their plays, the winner. */}
-      {DIMS.map((d, i) => {
+      {dimsOf(trial.mode).map((d, i) => {
         const row = trial.cells.filter((c) => c.dimension === d).sort((a, b) => a.slot - b.slot);
         if (!row.length) return null;
         const state = i < pIdx ? "decided" : i === pIdx ? "now" : "later";
@@ -1300,7 +1371,7 @@ function ModelTrial({
           <section key={d} className="rounded-2xl border border-border/50 bg-card p-3">
             <div className="flex items-baseline justify-between">
               <h3 className="text-sm font-semibold">
-                {META[d].emoji} {META[d].title}
+                {meta(d).emoji} {meta(d).title}
               </h3>
               <span className="text-[11px] text-muted-foreground">
                 {doneCount(row)}/{row.length} shot{state === "decided" ? " · decided" : state === "now" ? " · now" : ""}

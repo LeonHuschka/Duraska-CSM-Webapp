@@ -182,6 +182,8 @@ export type TrialCard = {
   views: number | null;
   lift: number | null;
   phase: "outfit" | "location" | "hook" | "done";
+  /** "versions": one row of new ideas instead of three rounds. */
+  mode?: string;
   shot: number;
   posted: number;
   started: number;
@@ -266,7 +268,7 @@ export function TrialJobs({ trials }: { trials: TrialCard[] }) {
                   ))}
                 </div>
                 <p className="mt-auto flex items-center justify-between text-[10px] text-muted-foreground">
-                  <span>{t.phase === "done" ? "All rounds decided" : `Round ${r.n} of 3 · ${r.label}`}</span>
+                  <span>{t.mode === "versions" ? "💡 New versions" : t.phase === "done" ? "All rounds decided" : `Round ${r.n} of 3 · ${r.label}`}</span>
                   <span className="flex items-center font-medium text-foreground">
                     {t.toShoot > 0 && t.phase !== "done" ? "Shoot" : "Open"} <ChevronRight className="h-3 w-3 transition-transform group-hover:translate-x-0.5" />
                   </span>

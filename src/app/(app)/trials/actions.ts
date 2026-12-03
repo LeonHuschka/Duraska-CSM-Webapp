@@ -11,12 +11,14 @@ import {
   cellName,
   decideProposal,
   decideTrial,
+  dimsOf,
   ensureTrial,
   loadTrial,
   notifyTrial,
   storeOutlierVideo,
   type Dimension,
   type Phase,
+  type TrialMode,
 } from "@/lib/trials";
 import { accountLabel } from "@/lib/account-analytics";
 import { refreshShootList } from "@/lib/shoot-list";
@@ -54,7 +56,7 @@ function touch(trialId: string) {
  * today, its eighteen empty cells, and a word to the model in Telegram.
  * Starting it twice on the same reel opens the one that exists.
  */
-export async function createTrial(input: { accountId: string; shortcode: string; start?: boolean }) {
+export async function createTrial(input: { accountId: string; shortcode: string; start?: boolean; mode?: TrialMode }) {
   const supabase = await createClient();
   const personaId = await requireActivePersonaId();
   const me = await who(supabase, personaId);
@@ -116,6 +118,7 @@ export async function createTrial(input: { accountId: string; shortcode: string;
     lift: r.views && median > 0 ? Number(r.views) / median : null,
     sourceRequestId: r.request_id,
     createdBy: me.userId,
+    mode: input.mode,
   });
   if (res.id) touch(res.id);
   return { error: res.error, id: res.id };
@@ -140,7 +143,7 @@ export async function openCellJob(cellId: string) {
   if (!cell) return { error: "No such cell", requestId: null, personaId: null };
   const { data: trial } = await supabase
     .from("trials")
-    .select("id, persona_id, account_id, post_url, phase")
+    .select("id, persona_id, account_id, post_url, phase, mode")
     .eq("id", cell.trial_id)
     .maybeSingle();
   if (!trial) return { error: "No such trial", requestId: null, personaId: null };
@@ -152,7 +155,7 @@ export async function openCellJob(cellId: string) {
     ? await supabase.from("accounts").select("handle, display_name").eq("id", trial.account_id).maybeSingle()
     : { data: null };
   const acc = account ? account.display_name || accountLabel(account.handle) : "the outlier's account";
-  const name = cellName({ dimension: cell.dimension as Dimension, slot: cell.slot, label: cell.label });
+  const name = cellName({ dimension: cell.dimension as Dimension, slot: cell.slot, label: cell.label }, trial.mode);
   const { title } = await getNextReelTitle();
   const { data: maxRow } = await supabase
     .from("content_requests")
@@ -169,7 +172,7 @@ export async function openCellJob(cellId: string) {
       title,
       // Short on purpose: the trial page holds the brief, and a round has
       // as many reshoots as the team set, not what a sentence would freeze.
-      description: `🧪 Trial-Maxxing · ${name} · ${acc}${cell.brief?.trim() ? `\n\n${cell.brief.trim()}` : ""}`,
+      description: `${trial.mode === "versions" ? "💡 New version" : "🧪 Trial-Maxxing"} · ${name} · ${acc}${cell.brief?.trim() ? `\n\n${cell.brief.trim()}` : ""}`,
       inspo_link: trial.post_url,
       status: "requested",
       position: (maxRow?.position ?? 0) + 1,
@@ -336,6 +339,7 @@ export async function advanceTrial(trialId: string) {
   const t = await loadTrial(supabase, trialId);
   if (!t) return { error: "No such trial" };
   if (t.phase === "done") return { error: "This trial is finished" };
+  if (t.mode === "versions") return { error: "New versions have no rounds to decide" };
   const d = t.phase as Dimension;
   const row = t.cells.filter((c) => c.dimension === d);
   if (!row.some((c) => c.winner)) return { error: "Pick the winner of this round first" };
@@ -469,7 +473,7 @@ export async function listRunningReels(): Promise<{ error: string | null; reels:
 }
 
 /** Put a running reel into Trial-Maxxing from its link: the account is whichever of ours it was read from. */
-export async function addReelByLink(link: string) {
+export async function addReelByLink(link: string, mode: TrialMode = "maxxing") {
   const supabase = await createClient();
   const personaId = await requireActivePersonaId();
   const shortcode = link.trim().match(/(?:reels?|p|tv)\/([A-Za-z0-9_-]+)/)?.[1] ?? (/^[A-Za-z0-9_-]{6,}$/.test(link.trim()) ? link.trim() : null);
@@ -483,7 +487,52 @@ export async function addReelByLink(link: string) {
     .limit(1)
     .maybeSingle();
   if (!row?.account_id) return { error: "That reel has not been read from one of her accounts yet", id: null };
-  return createTrial({ accountId: row.account_id, shortcode, start: true });
+  return createTrial({ accountId: row.account_id, shortcode, start: true, mode });
+}
+
+/**
+ * Work a winner as Trial-Maxxing or as new versions. Into versions only
+ * the first row stays: the other rounds must have nothing in them yet, and
+ * their empty boxes go. Back into Trial-Maxxing the rounds are filled in
+ * with empty boxes again.
+ */
+export async function setTrialMode(trialId: string, mode: TrialMode) {
+  const supabase = await createClient();
+  const view = await loadTrial(supabase, trialId);
+  if (!view) return { error: "No such trial" };
+  const me = await who(supabase, view.personaId);
+  if (!me?.staff) return { error: "Only owners and managers can change this" };
+  if (view.mode === mode) return { error: null };
+  const now = new Date().toISOString();
+  if (mode === "versions") {
+    const later = view.cells.filter((c) => c.dimension !== "outfit");
+    const used = later.filter((c) => c.requestId || c.winner || c.state !== "empty");
+    if (used.length) {
+      return { error: `${used.map((c) => cellName(c)).join(", ")} already ${used.length === 1 ? "has" : "have"} takes — it is past the first round` };
+    }
+    if (later.length) {
+      const { error } = await supabase.from("trial_cells").delete().in("id", later.map((c) => c.id));
+      if (error) return { error: error.message };
+    }
+    const { error } = await supabase.from("trials").update({ mode, phase: "outfit", updated_at: now }).eq("id", trialId);
+    if (error) return { error: error.message };
+  } else {
+    const n = view.reshoots || 6;
+    const missing = DIMENSIONS.filter((d) => d !== "outfit").flatMap((d) =>
+      Array.from({ length: n }, (_, i) => i + 1)
+        .filter((slot) => !view.cells.some((c) => c.dimension === d && c.slot === slot))
+        .map((slot) => ({ trial_id: trialId, dimension: d, slot }))
+    );
+    if (missing.length) {
+      const { error } = await supabase.from("trial_cells").insert(missing);
+      if (error) return { error: error.message };
+    }
+    const { error } = await supabase.from("trials").update({ mode, updated_at: now }).eq("id", trialId);
+    if (error) return { error: error.message };
+  }
+  touch(trialId);
+  await shootListOf(trialId);
+  return { error: null };
 }
 
 export async function archiveTrial(trialId: string) {
@@ -520,7 +569,7 @@ export async function setTrialReshoots(trialId: string, count: number) {
     const { error } = await supabase.from("trial_cells").delete().in("id", beyond.map((c) => c.id));
     if (error) return { error: error.message };
   }
-  const missing = DIMENSIONS.flatMap((d) =>
+  const missing = dimsOf(view.mode).flatMap((d) =>
     Array.from({ length: n }, (_, i) => i + 1)
       .filter((slot) => !view.cells.some((c) => c.dimension === d && c.slot === slot))
       .map((slot) => ({ trial_id: trialId, dimension: d, slot }))
@@ -596,6 +645,8 @@ export async function moveCell(cellId: string, dimension: Dimension) {
   if (!cell) return { error: "Not allowed" };
   if (!DIMENSIONS.includes(dimension)) return { error: "No such round" };
   if (cell.dimension === dimension) return { error: null };
+  const { data: owner } = await supabase.from("trials").select("mode").eq("id", cell.trial_id).maybeSingle();
+  if (owner?.mode === "versions") return { error: "New versions have one row" };
   const slot = await nextSlot(supabase, cell.trial_id, dimension);
   if (slot > MAX_RESHOOTS) return { error: `A round takes ${MAX_RESHOOTS} at most` };
   const { error } = await supabase

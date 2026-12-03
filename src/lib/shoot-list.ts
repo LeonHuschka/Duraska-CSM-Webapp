@@ -12,7 +12,7 @@ import {
   type LinkButton,
 } from "@/lib/telegram";
 import { shootUrl } from "@/lib/shoot-token";
-import { APP_URL, DIMENSIONS, DIM_META, type Dimension } from "@/lib/trials";
+import { APP_URL, DIMENSIONS, DIM_META, VERSIONS_META, type Dimension } from "@/lib/trials";
 import { accountLabel } from "@/lib/account-analytics";
 
 /**
@@ -191,7 +191,7 @@ const compact = (n: number) => new Intl.NumberFormat("en", { notation: "compact"
 async function trialMessages(db: Db, personaId: string): Promise<TrialMessage[]> {
   const { data: trials } = await db
     .from("trials")
-    .select("id, created_at, nickname, caption, post_url, phase, views, account_id")
+    .select("id, created_at, nickname, caption, post_url, phase, views, account_id, mode")
     .eq("persona_id", personaId)
     .eq("status", "active")
     .neq("phase", "done")
@@ -224,7 +224,8 @@ async function trialMessages(db: Db, personaId: string): Promise<TrialMessage[]>
     const acc = t.account_id ? handle.get(t.account_id) : null;
     const lines = [`🏆 <b>WINNER ${i + 1} · ${esc(trialName(t))}</b>`];
     if (t.views) lines.push(`🔥 ${compact(Number(t.views))} plays${acc ? ` on ${esc(accountLabel(acc))}` : ""}`);
-    if (at) lines.push(`${DIM_META[at.d].emoji} Round ${DIM_META[at.d].round}/3 · ${DIM_META[at.d].title} — <b>${at.done}/${at.of}</b> shot`);
+    if (at && t.mode === "versions") lines.push(`${VERSIONS_META.emoji} ${VERSIONS_META.title} — <b>${at.done}/${at.of}</b> shot`);
+    else if (at) lines.push(`${DIM_META[at.d].emoji} Round ${DIM_META[at.d].round}/3 · ${DIM_META[at.d].title} — <b>${at.done}/${at.of}</b> shot`);
     lines.push(asked.length ? `📲 <b>${asked.length}</b> to shoot — tap a box below` : "Nothing to shoot right now.");
     lines.push(`👉 <a href="${APP_URL}/trials/${t.id}">Open it in the hub</a>`);
 
@@ -232,7 +233,7 @@ async function trialMessages(db: Db, personaId: string): Promise<TrialMessage[]>
     const uploads: LinkButton[] = [];
     for (const c of asked) {
       const url = shootUrl(c.id, "cell");
-      if (url) uploads.push({ text: `${BOX_EMOJI[c.dimension as Dimension]} ${c.slot}`, url });
+      if (url) uploads.push({ text: `${t.mode === "versions" ? VERSIONS_META.emoji : BOX_EMOJI[c.dimension as Dimension]} ${c.slot}`, url });
     }
     for (let k = 0; k < uploads.length; k += 4) keyboard.push(uploads.slice(k, k + 4));
     return { trialId: t.id, text: lines.join("\n"), keyboard };

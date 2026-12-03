@@ -135,7 +135,7 @@ async function sendCell(db: Db, cellId: string, personaId: string, userId: strin
   if (!cell) return { error: "This box is not there any more", title: null };
   const { data: trial } = await db
     .from("trials")
-    .select("id, account_id, post_url, status")
+    .select("id, account_id, post_url, status, mode")
     .eq("id", cell.trial_id)
     .maybeSingle();
   if (!trial || trial.status !== "active") return { error: "This Trial-Maxxing is not running any more", title: null };
@@ -146,9 +146,9 @@ async function sendCell(db: Db, cellId: string, personaId: string, userId: strin
       ? await db.from("accounts").select("handle, display_name").eq("id", trial.account_id).maybeSingle()
       : { data: null };
     const acc = account ? account.display_name || accountLabel(account.handle) : "the outlier's account";
-    const name = cellName({ dimension: cell.dimension as Dimension, slot: cell.slot, label: cell.label });
+    const name = cellName({ dimension: cell.dimension as Dimension, slot: cell.slot, label: cell.label }, trial.mode);
     const made = await newJob(db, personaId, userId, {
-      description: `🧪 Trial-Maxxing · ${name} · ${acc}`,
+      description: `${trial.mode === "versions" ? "💡 New version" : "🧪 Trial-Maxxing"} · ${name} · ${acc}`,
       inspoLink: trial.post_url,
       status: "requested",
     });

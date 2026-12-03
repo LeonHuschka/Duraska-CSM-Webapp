@@ -23,7 +23,8 @@ const compact = (n: number) => new Intl.NumberFormat("en", { notation: "compact"
  * by hand — picked from her accounts' reels, or by its link — and starts
  * right away with the usual boxes.
  */
-export function AddReelCard() {
+export function AddReelCard({ mode = "maxxing" }: { mode?: "maxxing" | "versions" }) {
+  const versions = mode === "versions";
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [reels, setReels] = useState<RunningReel[] | null>(null);
@@ -46,7 +47,7 @@ export function AddReelCard() {
       return router.push(`/trials/${res.id}`);
     }
     if (res.error || !res.id) return void toast.error(res.error ?? "Could not start");
-    toast.success("Trial-Maxxing started");
+    toast.success(versions ? "New versions started — write an idea into each box" : "Trial-Maxxing started");
     setOpen(false);
     router.push(`/trials/${res.id}`);
   };
@@ -68,14 +69,14 @@ export function AddReelCard() {
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-h-[85dvh] max-w-3xl overflow-hidden">
           <DialogHeader>
-            <DialogTitle>Add a running reel to Trial-Maxxing</DialogTitle>
+            <DialogTitle>{versions ? "Add a running reel for new versions" : "Add a running reel to Trial-Maxxing"}</DialogTitle>
           </DialogHeader>
           <form
             className="flex items-center gap-2"
             onSubmit={(e) => {
               e.preventDefault();
               if (!link.trim()) return;
-              start(async () => done(await addReelByLink(link)));
+              start(async () => done(await addReelByLink(link, mode)));
             }}
           >
             <Input
@@ -105,7 +106,7 @@ export function AddReelCard() {
                     type="button"
                     disabled={busy}
                     onClick={() =>
-                      start(async () => done(await createTrial({ accountId: r.accountId, shortcode: r.shortcode, start: true })))
+                      start(async () => done(await createTrial({ accountId: r.accountId, shortcode: r.shortcode, start: true, mode })))
                     }
                     className="group text-left disabled:opacity-50"
                     title="Start Trial-Maxxing on this reel"

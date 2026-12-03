@@ -3,7 +3,7 @@ import Link from "next/link";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { AccountAvatar } from "@/components/pipeline/account-avatar";
 import { cn } from "@/lib/utils";
-import type { TrialSummary } from "@/lib/trials";
+import type { TrialMode, TrialSummary } from "@/lib/trials";
 import { AddReelCard, PauseButton } from "@/components/trials/trial-hub-controls";
 
 /**
@@ -29,14 +29,21 @@ const askedOf = (t: TrialSummary) => t.rounds.reduce((a, rd) => a + rd.cells.fil
 const shotOf = (t: TrialSummary) =>
   t.rounds.reduce((a, rd) => a + rd.cells.filter((c) => c.state !== "empty" && c.state !== "takes").length, 0);
 
-export function TrialHub({ trials }: { trials: TrialSummary[] }) {
-  const live = trials.filter((t) => !t.accountGone);
-  const gone = trials.filter((t) => t.accountGone);
+export function TrialHub({ trials, mode }: { trials: TrialSummary[]; mode: TrialMode }) {
+  const versions = mode === "versions";
+  const counts = {
+    maxxing: trials.filter((t) => !t.accountGone && t.mode !== "versions" && t.status !== "paused" && t.phase !== "done").length,
+    versions: trials.filter((t) => !t.accountGone && t.mode === "versions" && t.status !== "paused").length,
+  };
+  const mine = trials.filter((t) => (t.mode === "versions") === versions);
+  const live = mine.filter((t) => !t.accountGone);
+  const gone = mine.filter((t) => t.accountGone);
   const paused = live.filter((t) => t.status === "paused");
   const on = live.filter((t) => t.status !== "paused");
-  const toShoot = on.filter((t) => t.phase !== "done" && askedOf(t) > 0);
-  const running = on.filter((t) => t.phase !== "done" && askedOf(t) === 0);
-  const done = on.filter((t) => t.phase === "done");
+  // New versions have no rounds to finish: they run until paused or stopped.
+  const toShoot = on.filter((t) => (versions || t.phase !== "done") && askedOf(t) > 0);
+  const running = on.filter((t) => (versions || t.phase !== "done") && askedOf(t) === 0);
+  const done = versions ? [] : on.filter((t) => t.phase === "done");
   const boxes = toShoot.reduce((a, t) => a + askedOf(t), 0);
 
   return (
@@ -44,15 +51,20 @@ export function TrialHub({ trials }: { trials: TrialSummary[] }) {
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Winner hub</h1>
-          <p className="mt-1 max-w-xl text-sm text-white/60">
-            Outliers reshot in three rounds — outfits, locations, hooks — until the pattern shows. Start one from a reel on the
-            Accounts tab, or add a running reel with the + card.
+          <div className="glass-pill mt-3 inline-flex items-center gap-1 rounded-full p-1 text-sm">
+            <ModeTab href="/trials" on={!versions} label="🧪 Trial Maxxing" count={counts.maxxing} />
+            <ModeTab href="/trials?mode=versions" on={versions} label="💡 New Versions" count={counts.versions} />
+          </div>
+          <p className="mt-2 max-w-xl text-sm text-white/60">
+            {versions
+              ? "Winners worked as new ideas: one row of boxes, each its own idea written out for her. Add a reel with the + card, or switch a winner over on its page."
+              : "Outliers reshot in three rounds — outfits, locations, hooks — until the pattern shows. Start one from a reel on the Accounts tab, or add a running reel with the + card."}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
           <Stat value={toShoot.length + running.length} label="running" />
           <Stat value={boxes} label="boxes to shoot" tone="amber" />
-          <Stat value={done.length} label="patterns found" tone="green" />
+          {!versions && <Stat value={done.length} label="patterns found" tone="green" />}
         </div>
       </div>
 
@@ -72,7 +84,7 @@ export function TrialHub({ trials }: { trials: TrialSummary[] }) {
         {running.map((t) => (
           <TrialCard key={t.id} t={t} />
         ))}
-        <AddReelCard />
+        <AddReelCard mode={mode} />
       </Section>
       {paused.length > 0 && (
         <Section title="Paused" hint="out of SHOOTING until resumed">
@@ -126,6 +138,21 @@ export function TrialHub({ trials }: { trials: TrialSummary[] }) {
   );
 }
 
+function ModeTab({ href, on, label, count }: { href: string; on: boolean; label: string; count: number }) {
+  return (
+    <Link
+      href={href}
+      className={cn(
+        "flex items-center gap-1.5 rounded-full px-3.5 py-1.5 font-medium transition-colors",
+        on ? "bg-white text-black" : "text-white/65 hover:text-white"
+      )}
+    >
+      {label}
+      <span className={cn("text-xs tabular-nums", on ? "text-black/50" : "text-white/40")}>{count}</span>
+    </Link>
+  );
+}
+
 function Stat({ value, label, tone }: { value: number; label: string; tone?: "amber" | "green" }) {
   return (
     <div className="glass-pill flex items-baseline gap-1.5 rounded-full px-4 py-2">
@@ -159,7 +186,7 @@ function TrialCard({ t }: { t: TrialSummary }) {
   const asked = askedOf(t);
   const r = ROUND[t.phase];
   const isPaused = t.status === "paused";
-  const pausable = isPaused || (t.status === "active" && t.phase !== "done");
+  const pausable = isPaused || (t.status === "active" && (t.mode === "versions" || t.phase !== "done"));
   return (
     <div className="relative">
       <Link
@@ -227,7 +254,7 @@ function TrialCard({ t }: { t: TrialSummary }) {
           <p className="mt-auto flex items-center justify-between text-[11px] text-white/50">
             <span>
               {isPaused ? "Paused · " : ""}
-              {t.phase === "done" ? "All rounds decided" : `Round ${r.n}/3 · ${r.label}`}
+              {t.mode === "versions" ? "💡 New versions" : t.phase === "done" ? "All rounds decided" : `Round ${r.n}/3 · ${r.label}`}
             </span>
             {pausable ? (
               <span className="h-7 w-24" aria-hidden />
