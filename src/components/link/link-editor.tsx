@@ -72,6 +72,8 @@ export function LinkEditor({
     status_text: page?.status_text ?? "Available now",
     bio_line: page?.bio_line ?? "Free for a limited time",
     open_line: page?.open_line ?? "",
+    page_title: page?.page_title ?? "",
+    icon_size: page?.icon_size ?? 37,
     button_label: page?.button_label ?? "Click to see more ;)",
     destination_url: page?.destination_url ?? "",
     theme_bg: page?.theme_bg ?? "#F4B6C6",
@@ -283,6 +285,13 @@ export function LinkEditor({
                 hint="Icon beside Instagram on both pages, and a button on page 2. On page 1 the address is only handed out on the tap."
               />
               <Field label="Text line (page 1)" value={f.bio_line} onChange={(v) => set("bio_line", v)} hint="Under the visitors line." />
+              <Field
+                label="Page title"
+                value={f.page_title}
+                onChange={(v) => set("page_title", v)}
+                placeholder={f.display_name}
+                hint="In the browser tab, the history and a shared link's preview. Empty uses the name."
+              />
             </div>
             <div className="mt-3 flex flex-wrap gap-4">
               <Toggle label="Verified badge" checked={f.verified} onChange={(v) => set("verified", v)} />
@@ -330,6 +339,24 @@ export function LinkEditor({
               <Field label="Button text" value={f.button_label} onChange={(v) => set("button_label", v)} hint="Next to the OnlyFans mark." />
               <Field label="Telegram button text" value={f.telegram_label} onChange={(v) => set("telegram_label", v)} hint="The button over the card." />
             </div>
+            <label className="mt-3 flex items-center gap-3 text-xs">
+              <span className="w-40 shrink-0 font-medium">IG and TG circles</span>
+              <input
+                type="range"
+                min={28}
+                max={52}
+                step={1}
+                value={f.icon_size}
+                onChange={(e) => set("icon_size", Number(e.target.value))}
+                className="w-48"
+              />
+              <span className="tabular-nums text-muted-foreground">{f.icon_size} px</span>
+              {f.icon_size !== 37 && (
+                <button type="button" className="text-muted-foreground underline" onClick={() => set("icon_size", 37)}>
+                  reset
+                </button>
+              )}
+            </label>
             <div className="mt-3">
               <Toggle label="Telegram button over the card (the shortcut in the head stays)" checked={f.telegram_button} onChange={(v) => set("telegram_button", v)} />
             </div>
@@ -436,7 +463,7 @@ export function LinkEditor({
                   subtitle={f.open_line}
                   status={f.open_line ? "" : f.status_text}
                   igAvatar={page && f.instagram_url ? `${base}/ig` : null}
-                  iconSize={37}
+                  iconSize={f.icon_size}
                   telegram={f.telegram_url ? { href: "#" } : null}
                   preview
                 >

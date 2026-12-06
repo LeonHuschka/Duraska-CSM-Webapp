@@ -84,7 +84,7 @@ export default async function OpenPage({
       subtitle={page.open_line}
       status={page.open_line ? "" : page.status_text}
       igAvatar={avatar ? pictureUrl(base, "ig", avatar) : null}
-      iconSize={37}
+      iconSize={page.icon_size || 37}
       telegram={page.telegram_url ? { href: page.telegram_url } : null}
     >
       <FunnelClient
