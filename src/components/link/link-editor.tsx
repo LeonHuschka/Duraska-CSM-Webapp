@@ -83,6 +83,7 @@ export function LinkEditor({
     card_width: page?.card_width ?? 100,
     card_offset: page?.card_offset ?? 14,
     open_cover_height: page?.open_cover_height ?? 100,
+    open_name_offset: page?.open_name_offset ?? 0,
     button_offset: page?.button_offset ?? 14,
     button_label: page?.button_label ?? "Click to see more ;)",
     destination_url: page?.destination_url ?? "",
@@ -378,6 +379,14 @@ export function LinkEditor({
               onChange={(v) => set("open_cover_height", v)}
               unit="% of the width · past 100 it runs on behind the card, the fade with it"
             />
+            <Slider
+              label="Name position"
+              min={-250}
+              max={250}
+              value={f.open_name_offset}
+              onChange={(v) => set("open_name_offset", v)}
+              unit="px · the name, the line and the circles together; minus moves them up"
+            />
             <Picture
               label="Card picture"
               url={pics.button}
@@ -547,6 +556,7 @@ export function LinkEditor({
                   coverSrc={pics.open_cover ?? pics.cover}
                   coverPos={f.open_cover_pos}
                   coverHeight={f.open_cover_height}
+                  nameOffset={f.open_name_offset}
                   fill="100%"
                   stat={null}
                   showBio={false}

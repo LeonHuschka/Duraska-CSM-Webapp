@@ -91,6 +91,7 @@ export default async function OpenPage({
       fade={page.fade_height ?? 55}
       coverPos={page.open_cover_pos ?? 50}
       coverHeight={page.open_cover_height || 100}
+      nameOffset={page.open_name_offset ?? 0}
       telegram={page.telegram_url ? { href: page.telegram_url } : null}
     >
       <FunnelClient

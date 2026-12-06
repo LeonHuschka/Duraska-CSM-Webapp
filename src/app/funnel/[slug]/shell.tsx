@@ -36,6 +36,7 @@ export function FunnelShell({
   fade = 55,
   coverPos = 50,
   coverHeight = 100,
+  nameOffset = 0,
   telegram = null,
   preview = false,
   children,
@@ -70,6 +71,8 @@ export function FunnelShell({
    * 100 is the square under the name; more runs on behind the card.
    */
   coverHeight?: number;
+  /** The name and what is under it, moved as one: pixels down, or up when negative. */
+  nameOffset?: number;
   telegram?: ShellTelegram;
   /** In the editor: drawn, never acting. */
   preview?: boolean;
@@ -116,7 +119,17 @@ export function FunnelShell({
           />
         </div>
         <div style={{ position: "relative", aspectRatio: "1 / 1" }}>
-          <div style={{ position: "absolute", left: 0, right: 0, bottom: 14, textAlign: "center" }}>
+          <div
+            style={{
+              position: "absolute",
+              left: 0,
+              right: 0,
+              bottom: 14,
+              textAlign: "center",
+              transform: nameOffset ? `translateY(${nameOffset}px)` : undefined,
+              zIndex: 1,
+            }}
+          >
             <h1
               style={{
                 margin: 0,

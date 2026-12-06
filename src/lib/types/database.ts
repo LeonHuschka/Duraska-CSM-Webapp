@@ -1048,6 +1048,7 @@ export type Database = {
           card_width: number;
           card_offset: number;
           open_cover_height: number;
+          open_name_offset: number;
           button_offset: number;
           button_label: string;
           destination_url: string | null;
@@ -1092,6 +1093,7 @@ export type Database = {
           card_width?: number;
           card_offset?: number;
           open_cover_height?: number;
+          open_name_offset?: number;
           button_offset?: number;
           button_label?: string;
           destination_url?: string | null;
@@ -1136,6 +1138,7 @@ export type Database = {
           card_width?: number;
           card_offset?: number;
           open_cover_height?: number;
+          open_name_offset?: number;
           button_offset?: number;
           button_label?: string;
           destination_url?: string | null;

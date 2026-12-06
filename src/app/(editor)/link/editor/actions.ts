@@ -35,6 +35,7 @@ export type FunnelForm = {
   card_width: number;
   card_offset: number;
   open_cover_height: number;
+  open_name_offset: number;
   button_offset: number;
   button_label: string;
   destination_url: string;
@@ -94,6 +95,7 @@ export async function saveFunnelPage(id: string | null, f: FunnelForm) {
     cover_pos: Math.min(100, Math.max(0, Math.round(Number(f.cover_pos ?? 50)))),
     open_cover_pos: Math.min(100, Math.max(0, Math.round(Number(f.open_cover_pos ?? 50)))),
     card_offset: Math.min(300, Math.max(0, Math.round(Number(f.card_offset ?? 14)))),
+    open_name_offset: Math.min(250, Math.max(-250, Math.round(Number(f.open_name_offset ?? 0)))),
     open_cover_height: Math.min(180, Math.max(100, Math.round(Number(f.open_cover_height) || 100))),
     card_width: Math.min(100, Math.max(50, Math.round(Number(f.card_width) || 100))),
     card_pos: Math.min(100, Math.max(0, Math.round(Number(f.card_pos ?? 50)))),
