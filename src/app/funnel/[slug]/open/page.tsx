@@ -1,7 +1,7 @@
 import { headers } from "next/headers";
 import { waitUntil } from "@vercel/functions";
 import { notFound } from "next/navigation";
-import { checkKey, checkPass, findPage, logEvent, readCookie, readVisitor } from "@/lib/funnel";
+import { checkKey, checkPass, findPage, igAvatarPath, logEvent, readCookie, readVisitor } from "@/lib/funnel";
 import { pictureUrl } from "@/lib/funnel-pictures";
 import { gateCopy, gateLang } from "@/lib/funnel-i18n";
 import { FunnelShell } from "../shell";
@@ -63,6 +63,7 @@ export default async function OpenPage({
     );
   }
 
+  const avatar = page.instagram_url ? await igAvatarPath(page) : null;
   return (
     <FunnelShell
       page={page}
@@ -79,7 +80,11 @@ export default async function OpenPage({
       link={page.link}
       stat={null}
       showBio={false}
-      status={page.status_text}
+      // Her line under the name; "Available now" sits on the card.
+      subtitle={page.open_line}
+      status={page.open_line ? "" : page.status_text}
+      igAvatar={avatar ? pictureUrl(base, "ig", avatar) : null}
+      iconSize={37}
       telegram={page.telegram_url ? { href: page.telegram_url } : null}
     >
       <FunnelClient
@@ -99,6 +104,7 @@ export default async function OpenPage({
         openUrl={`https://${host}/${page.link}/open${k ? `?k=${encodeURIComponent(k)}` : ""}`}
         telegramUrl={page.telegram_button !== false ? page.telegram_url : null}
         telegramLabel={page.telegram_label}
+        status={page.open_line ? page.status_text : ""}
       />
     </FunnelShell>
   );

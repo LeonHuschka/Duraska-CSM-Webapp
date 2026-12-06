@@ -38,7 +38,19 @@ function openTelegram(u: string, app: string | null) {
  * the page: it is asked for on the tap, and a crawler — which taps
  * nothing — never learns where it leads.
  */
-export function TelegramIcon({ base, slug, href, preview = false }: { base?: string; slug?: string; href?: string | null; preview?: boolean }) {
+export function TelegramIcon({
+  base,
+  slug,
+  href,
+  preview = false,
+  size = 34,
+}: {
+  base?: string;
+  slug?: string;
+  href?: string | null;
+  preview?: boolean;
+  size?: number;
+}) {
   return (
     <a
       href={href ?? "#"}
@@ -55,9 +67,9 @@ export function TelegramIcon({ base, slug, href, preview = false }: { base?: str
         const j = (await r.json().catch(() => null)) as { u?: string; app?: string } | null;
         if (j?.u) openTelegram(j.u, j.app ?? null);
       }}
-      style={{ width: 34, height: 34, borderRadius: 999, display: "inline-flex", alignItems: "center", justifyContent: "center" }}
+      style={{ width: size, height: size, borderRadius: 999, display: "inline-flex", alignItems: "center", justifyContent: "center" }}
     >
-      <TelegramGlyph size={34} />
+      <TelegramGlyph size={size} />
     </a>
   );
 }

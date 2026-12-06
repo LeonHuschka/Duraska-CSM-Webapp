@@ -30,6 +30,7 @@ export function FunnelClient({
   openUrl,
   telegramUrl = null,
   telegramLabel = "",
+  status = "",
   preview = false,
 }: {
   base: string;
@@ -46,6 +47,8 @@ export function FunnelClient({
   /** The button over the card, when the page has a Telegram. */
   telegramUrl?: string | null;
   telegramLabel?: string;
+  /** "Available now" with its pulsing dot, at the top of the card. */
+  status?: string;
   /** In the editor: drawn, but never fetches the link or leaves. */
   preview?: boolean;
 }) {
@@ -155,6 +158,31 @@ export function FunnelClient({
       {image && (
         // eslint-disable-next-line @next/next/no-img-element
         <img src={image} alt="" draggable={false} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover", pointerEvents: "none" }} />
+      )}
+      {status && (
+        <span
+          style={{
+            position: "absolute",
+            top: 12,
+            left: 0,
+            right: 0,
+            display: "flex",
+            justifyContent: "center",
+            alignItems: "center",
+            gap: 7,
+            fontSize: 14,
+            fontWeight: 500,
+            color: "rgba(255,255,255,.8)",
+            textShadow: "0 1px 6px rgba(0,0,0,.6)",
+            pointerEvents: "none",
+          }}
+        >
+          <span style={{ position: "relative", width: 8, height: 8 }}>
+            <span className="fnl-ping" style={{ position: "absolute", inset: 0, borderRadius: 999, background: "#22c55e" }} />
+            <span style={{ position: "absolute", inset: 0, borderRadius: 999, background: "#22c55e" }} />
+          </span>
+          {status}
+        </span>
       )}
       <span
         style={{

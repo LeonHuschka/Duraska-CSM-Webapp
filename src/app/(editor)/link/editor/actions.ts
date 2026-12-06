@@ -23,6 +23,7 @@ export type FunnelForm = {
   display_name: string;
   status_text: string;
   bio_line: string;
+  open_line: string;
   button_label: string;
   destination_url: string;
   theme_bg: string;
@@ -72,6 +73,7 @@ export async function saveFunnelPage(id: string | null, f: FunnelForm) {
     display_name: f.display_name.trim() || domain,
     status_text: f.status_text.trim(),
     bio_line: f.bio_line.trim(),
+    open_line: f.open_line.trim(),
     button_label: f.button_label.trim() || "Click to see more ;)",
     destination_url: destination || null,
     theme_bg: color(f.theme_bg, "#F4B6C6"),

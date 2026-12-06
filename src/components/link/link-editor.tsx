@@ -71,6 +71,7 @@ export function LinkEditor({
     display_name: page?.display_name ?? personaName,
     status_text: page?.status_text ?? "Available now",
     bio_line: page?.bio_line ?? "Free for a limited time",
+    open_line: page?.open_line ?? "",
     button_label: page?.button_label ?? "Click to see more ;)",
     destination_url: page?.destination_url ?? "",
     theme_bg: page?.theme_bg ?? "#F4B6C6",
@@ -175,6 +176,7 @@ export function LinkEditor({
     instagram_url: f.instagram_url || null,
     show_followers: f.show_followers,
     bio_line: f.bio_line,
+    open_line: f.open_line,
   };
   const cardImage = pics.button ?? pics.cover;
 
@@ -323,7 +325,8 @@ export function LinkEditor({
               wide
             />
             <div className="mt-3 grid gap-3 sm:grid-cols-2">
-              <Field label="Status line" value={f.status_text} onChange={(v) => set("status_text", v)} hint="Page 2: replaces the handle under the name, with the pulsing green dot. Empty shows the handle." />
+              <Field label="Line under the name" value={f.open_line} onChange={(v) => set("open_line", v)} hint="Page 2: in place of the handle. Empty puts the status line there instead." />
+              <Field label="Status line" value={f.status_text} onChange={(v) => set("status_text", v)} hint="With the pulsing green dot: at the top of the card, or under the name when the line above is empty." />
               <Field label="Button text" value={f.button_label} onChange={(v) => set("button_label", v)} hint="Next to the OnlyFans mark." />
               <Field label="Telegram button text" value={f.telegram_label} onChange={(v) => set("telegram_label", v)} hint="The button over the card." />
             </div>
@@ -430,7 +433,10 @@ export function LinkEditor({
                   fill="100%"
                   stat={null}
                   showBio={false}
-                  status={f.status_text}
+                  subtitle={f.open_line}
+                  status={f.open_line ? "" : f.status_text}
+                  igAvatar={page && f.instagram_url ? `${base}/ig` : null}
+                  iconSize={37}
                   telegram={f.telegram_url ? { href: "#" } : null}
                   preview
                 >
@@ -445,6 +451,7 @@ export function LinkEditor({
                     openUrl={link ? `${link}/open` : "#"}
                     telegramUrl={f.telegram_url && f.telegram_button ? "#" : null}
                     telegramLabel={f.telegram_label}
+                    status={f.open_line ? f.status_text : ""}
                     preview
                   />
                 </FunnelShell>

@@ -14,6 +14,7 @@ import {
   readCookie,
   readVisitor,
   tripped,
+  igAvatarPath,
 } from "@/lib/funnel";
 
 /**
@@ -141,6 +142,19 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
           "cache-control": "public, max-age=3600, s-maxage=86400",
         },
       });
+    }
+
+    case "ig": {
+      // The linked account's profile picture; the Instagram mark when it has none.
+      const path = await igAvatarPath(page);
+      const { data: blob } = path ? await supabase.storage.from("content-assets").download(path) : { data: null };
+      if (blob) {
+        return new NextResponse(blob.stream(), {
+          headers: { "content-type": blob.type || "image/jpeg", "cache-control": "public, max-age=3600, s-maxage=86400" },
+        });
+      }
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><defs><linearGradient id="g" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#f9ce34"/><stop offset=".5" stop-color="#ee2a7b"/><stop offset="1" stop-color="#6228d7"/></linearGradient></defs><rect width="24" height="24" fill="url(#g)"/><g fill="none" stroke="#fff" stroke-width="1.4" transform="translate(6 6) scale(.5)"><rect x="2" y="2" width="20" height="20" rx="5"/><circle cx="12" cy="12" r="4"/></g></svg>`;
+      return new NextResponse(svg, { headers: { "content-type": "image/svg+xml", "cache-control": "public, max-age=600" } });
     }
 
     case "report":

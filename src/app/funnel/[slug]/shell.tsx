@@ -30,6 +30,9 @@ export function FunnelShell({
   stat = "followers",
   showBio = true,
   status = "",
+  subtitle = "",
+  igAvatar = null,
+  iconSize = 34,
   telegram = null,
   preview = false,
   children,
@@ -49,6 +52,12 @@ export function FunnelShell({
   showBio?: boolean;
   /** "Available now" with a pulsing green dot, in place of the handle; empty shows the handle. */
   status?: string;
+  /** A plain line under the name, in place of the handle (page 2). */
+  subtitle?: string;
+  /** The linked Instagram account's picture, drawn in a story ring; else the Instagram mark. */
+  igAvatar?: string | null;
+  /** The Instagram and Telegram circles' size. */
+  iconSize?: number;
   telegram?: ShellTelegram;
   /** In the editor: drawn, never acting. */
   preview?: boolean;
@@ -117,6 +126,8 @@ export function FunnelShell({
                 </span>
                 {status}
               </p>
+            ) : subtitle ? (
+              <p style={{ margin: "4px 0 0", fontSize: 14, color: "rgba(255,255,255,.85)" }}>{subtitle}</p>
             ) : page.handle && (
               <p style={{ margin: "2px 0 0", fontSize: 13, color: "rgba(255,255,255,.65)" }}>@{page.handle.replace(/^@/, "")}</p>
             )}
@@ -129,23 +140,43 @@ export function FunnelShell({
                   rel="noreferrer"
                   aria-label="Instagram"
                   style={{
-                    width: 34,
-                    height: 34,
+                    width: iconSize,
+                    height: iconSize,
                     borderRadius: 999,
                     display: "inline-flex",
                     alignItems: "center",
                     justifyContent: "center",
+                    boxSizing: "border-box",
+                    padding: igAvatar ? 2 : 0,
                     background: "linear-gradient(45deg,#f9ce34,#ee2a7b,#6228d7)",
                   }}
                 >
-                  <InstagramGlyph />
+                  {igAvatar ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={igAvatar}
+                      alt=""
+                      style={{
+                        width: "100%",
+                        height: "100%",
+                        borderRadius: 999,
+                        border: "2px solid #000",
+                        boxSizing: "border-box",
+                        objectFit: "cover",
+                        display: "block",
+                        background: "#222",
+                      }}
+                    />
+                  ) : (
+                    <InstagramGlyph />
+                  )}
                 </a>
                 )}
                 {telegram &&
                   ("href" in telegram ? (
-                    <TelegramIcon href={telegram.href} preview={preview} />
+                    <TelegramIcon href={telegram.href} preview={preview} size={iconSize} />
                   ) : (
-                    <TelegramIcon base={telegram.base} slug={telegram.slug} preview={preview} />
+                    <TelegramIcon base={telegram.base} slug={telegram.slug} preview={preview} size={iconSize} />
                   ))}
               </div>
             )}

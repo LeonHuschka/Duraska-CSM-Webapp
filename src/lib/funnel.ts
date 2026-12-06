@@ -131,6 +131,31 @@ export function readCookie(header: string | null, name: string): string | null {
 /** A page as it was reached: through its own slug or one of its sibling links. */
 export type LivePage = FunnelPage & { link: string };
 
+/** The Instagram handle the page's icon links to, lower case, or null. */
+export function instagramHandle(url: string | null): string | null {
+  const h = url?.match(/instagram\.com\/([A-Za-z0-9_.]+)/i)?.[1] ?? null;
+  return h ? h.toLowerCase() : null;
+}
+
+/**
+ * The profile picture of the account the Instagram icon links to, when it
+ * is one of the persona's accounts: the scrape keeps it current, so the
+ * circle on page 2 changes with the profile.
+ */
+export async function igAvatarPath(page: Pick<FunnelPage, "persona_id" | "instagram_url">): Promise<string | null> {
+  const handle = instagramHandle(page.instagram_url);
+  if (!handle) return null;
+  const { data } = await createAdminClient()
+    .from("accounts")
+    .select("avatar_path")
+    .eq("persona_id", page.persona_id)
+    .ilike("handle", handle)
+    .not("avatar_path", "is", null)
+    .limit(1)
+    .maybeSingle();
+  return data?.avatar_path ?? null;
+}
+
 /**
  * One domain, one page, many addresses: the page's own slug and the
  * sibling links — one per account, so a flag on one shows as that one

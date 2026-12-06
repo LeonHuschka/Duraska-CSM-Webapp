@@ -1036,6 +1036,7 @@ export type Database = {
           display_name: string;
           status_text: string;
           bio_line: string;
+          open_line: string;
           button_label: string;
           destination_url: string | null;
           cover_path: string | null;
@@ -1067,6 +1068,7 @@ export type Database = {
           display_name: string;
           status_text?: string;
           bio_line?: string;
+          open_line?: string;
           button_label?: string;
           destination_url?: string | null;
           cover_path?: string | null;
@@ -1098,6 +1100,7 @@ export type Database = {
           display_name?: string;
           status_text?: string;
           bio_line?: string;
+          open_line?: string;
           button_label?: string;
           destination_url?: string | null;
           cover_path?: string | null;
