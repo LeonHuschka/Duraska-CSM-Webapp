@@ -74,6 +74,9 @@ export function LinkEditor({
     open_line: page?.open_line ?? "",
     page_title: page?.page_title ?? "",
     icon_size: page?.icon_size ?? 37,
+    card_height: page?.card_height ?? 80,
+    button_height: page?.button_height ?? 52,
+    fade_height: page?.fade_height ?? 55,
     button_label: page?.button_label ?? "Click to see more ;)",
     destination_url: page?.destination_url ?? "",
     theme_bg: page?.theme_bg ?? "#F4B6C6",
@@ -309,6 +312,14 @@ export function LinkEditor({
               />
               <span className="tabular-nums text-muted-foreground">{f.icon_size} px · both pages</span>
             </label>
+            <Slider
+              label="Fade into the header"
+              min={20}
+              max={100}
+              value={f.fade_height}
+              onChange={(v) => set("fade_height", v)}
+              unit={`% of the picture · both pages`}
+            />
           </Section>
 
           <Section
@@ -342,9 +353,25 @@ export function LinkEditor({
               busy={uploading === "button"}
               disabled={!page}
               onFile={(file) => upload(file, "button")}
-              hint="Landscape, roughly 5:4. Without one, the header is used."
+              hint="Landscape, 5:4 at the default height. Without one, the header is used."
               empty="uses the header"
               wide
+            />
+            <Slider
+              label="Picture card height"
+              min={50}
+              max={130}
+              value={f.card_height}
+              onChange={(v) => set("card_height", v)}
+              unit="% of its width · 80 is 5:4"
+            />
+            <Slider
+              label="OnlyFans button height"
+              min={40}
+              max={80}
+              value={f.button_height}
+              onChange={(v) => set("button_height", v)}
+              unit="px"
             />
             <div className="mt-3 grid gap-3 sm:grid-cols-2">
               <Field label="Line under the name" value={f.open_line} onChange={(v) => set("open_line", v)} hint="Page 2: in place of the handle. Empty puts the status line there instead." />
@@ -441,6 +468,7 @@ export function LinkEditor({
                   fill="100%"
                   stat="visitors"
                   iconSize={f.icon_size}
+                  fade={f.fade_height}
                   telegram={f.telegram_url ? { href: "#" } : null}
                   preview
                 >
@@ -460,6 +488,7 @@ export function LinkEditor({
                   status={f.open_line ? "" : f.status_text}
                   igAvatar={page && f.instagram_url ? `${base}/ig` : null}
                   iconSize={f.icon_size}
+                  fade={f.fade_height}
                   telegram={f.telegram_url ? { href: "#" } : null}
                   preview
                 >
@@ -467,6 +496,8 @@ export function LinkEditor({
                     base={base}
                     slug={f.slug || "ig"}
                     k={null}
+                    cardHeight={f.card_height}
+                    buttonHeight={f.button_height}
                     label={f.button_label}
                     image={cardImage}
                     ageGate={f.age_gate}
@@ -489,6 +520,33 @@ export function LinkEditor({
         </aside>
       </div>
     </div>
+  );
+}
+
+/** A range with its value beside it, like the circles' size. */
+function Slider({
+  label,
+  min,
+  max,
+  value,
+  onChange,
+  unit,
+}: {
+  label: string;
+  min: number;
+  max: number;
+  value: number;
+  onChange: (v: number) => void;
+  unit: string;
+}) {
+  return (
+    <label className="mt-3 flex items-center gap-3 text-xs">
+      <span className="w-40 shrink-0 font-medium">{label}</span>
+      <input type="range" min={min} max={max} step={1} value={value} onChange={(e) => onChange(Number(e.target.value))} className="w-48" />
+      <span className="tabular-nums text-muted-foreground">
+        {value} {unit}
+      </span>
+    </label>
   );
 }
 

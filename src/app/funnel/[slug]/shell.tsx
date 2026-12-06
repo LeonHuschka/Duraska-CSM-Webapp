@@ -33,6 +33,7 @@ export function FunnelShell({
   subtitle = "",
   igAvatar = null,
   iconSize = 34,
+  fade = 55,
   telegram = null,
   preview = false,
   children,
@@ -58,6 +59,8 @@ export function FunnelShell({
   igAvatar?: string | null;
   /** The Instagram and Telegram circles' size. */
   iconSize?: number;
+  /** How far up the header picture the black fade reaches, in percent. */
+  fade?: number;
   telegram?: ShellTelegram;
   /** In the editor: drawn, never acting. */
   preview?: boolean;
@@ -88,7 +91,7 @@ export function FunnelShell({
               // A few pixels past the picture's edge: on a phone the two can
               // round apart and leave a hairline of the picture showing.
               inset: "auto 0 -3px 0",
-              height: "calc(55% + 3px)",
+              height: `calc(${fade}% + 3px)`,
               background: "linear-gradient(to top, #000 8%, rgba(0,0,0,.75) 45%, transparent)",
             }}
           />

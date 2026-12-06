@@ -1039,6 +1039,9 @@ export type Database = {
           open_line: string;
           page_title: string;
           icon_size: number;
+          card_height: number;
+          button_height: number;
+          fade_height: number;
           button_label: string;
           destination_url: string | null;
           cover_path: string | null;
@@ -1073,6 +1076,9 @@ export type Database = {
           open_line?: string;
           page_title?: string;
           icon_size?: number;
+          card_height?: number;
+          button_height?: number;
+          fade_height?: number;
           button_label?: string;
           destination_url?: string | null;
           cover_path?: string | null;
@@ -1107,6 +1113,9 @@ export type Database = {
           open_line?: string;
           page_title?: string;
           icon_size?: number;
+          card_height?: number;
+          button_height?: number;
+          fade_height?: number;
           button_label?: string;
           destination_url?: string | null;
           cover_path?: string | null;

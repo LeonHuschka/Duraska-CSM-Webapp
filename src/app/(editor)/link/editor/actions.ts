@@ -26,6 +26,9 @@ export type FunnelForm = {
   open_line: string;
   page_title: string;
   icon_size: number;
+  card_height: number;
+  button_height: number;
+  fade_height: number;
   button_label: string;
   destination_url: string;
   theme_bg: string;
@@ -78,6 +81,9 @@ export async function saveFunnelPage(id: string | null, f: FunnelForm) {
     open_line: f.open_line.trim(),
     page_title: f.page_title.trim(),
     icon_size: Math.min(56, Math.max(24, Math.round(Number(f.icon_size) || 37))),
+    card_height: Math.min(130, Math.max(50, Math.round(Number(f.card_height) || 80))),
+    button_height: Math.min(80, Math.max(40, Math.round(Number(f.button_height) || 52))),
+    fade_height: Math.min(100, Math.max(20, Math.round(Number(f.fade_height) || 55))),
     button_label: f.button_label.trim() || "Click to see more ;)",
     destination_url: destination || null,
     theme_bg: color(f.theme_bg, "#F4B6C6"),

@@ -57,6 +57,7 @@ export default async function OpenPage({
         link={page.link}
         stat="visitors"
         iconSize={page.icon_size || 37}
+        fade={page.fade_height || 55}
         telegram={page.telegram_url ? { base, slug: page.link } : null}
       >
         <GateClient base={base} slug={page.link} copy={gateCopy(h.get("accept-language"))} breakout={page.breakout} />
@@ -86,12 +87,15 @@ export default async function OpenPage({
       status={page.open_line ? "" : page.status_text}
       igAvatar={avatar ? pictureUrl(base, "ig", avatar) : null}
       iconSize={page.icon_size || 37}
+      fade={page.fade_height || 55}
       telegram={page.telegram_url ? { href: page.telegram_url } : null}
     >
       <FunnelClient
         base={base}
         slug={page.link}
         k={k}
+        cardHeight={page.card_height || 80}
+        buttonHeight={page.button_height || 52}
         label={page.button_label}
         image={
           page.button_image_path

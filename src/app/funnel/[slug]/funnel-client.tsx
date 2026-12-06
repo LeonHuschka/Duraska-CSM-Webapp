@@ -31,6 +31,8 @@ export function FunnelClient({
   telegramUrl = null,
   telegramLabel = "",
   status = "",
+  cardHeight = 80,
+  buttonHeight = 52,
   preview = false,
 }: {
   base: string;
@@ -49,6 +51,10 @@ export function FunnelClient({
   telegramLabel?: string;
   /** "Available now" with its pulsing dot, at the top of the card. */
   status?: string;
+  /** The card's height in percent of its width (80 is 5:4). */
+  cardHeight?: number;
+  /** The OnlyFans button's height in pixels. */
+  buttonHeight?: number;
   /** In the editor: drawn, but never fetches the link or leaves. */
   preview?: boolean;
 }) {
@@ -143,7 +149,7 @@ export function FunnelClient({
         marginTop: 14,
         display: "block",
         width: "100%",
-        aspectRatio: "5 / 4",
+        aspectRatio: `100 / ${cardHeight}`,
         position: "relative",
         border: 0,
         padding: 0,
@@ -212,7 +218,9 @@ export function FunnelClient({
             justifyContent: "center",
             gap: 10,
             width: "100%",
-            padding: "15px 18px",
+            height: buttonHeight,
+            boxSizing: "border-box",
+            padding: "0 18px",
             borderRadius: 16,
             background: "#1f2230",
             color: "#fff",

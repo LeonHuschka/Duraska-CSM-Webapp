@@ -43,6 +43,7 @@ export default async function GatePage({ params }: { params: Promise<{ slug: str
       link={page.link}
       stat="visitors"
       iconSize={page.icon_size || 37}
+      fade={page.fade_height || 55}
       telegram={page.telegram_url ? { base, slug: page.link } : null}
     >
       <GateClient base={base} slug={page.link} copy={gateCopy(h.get("accept-language"))} breakout={page.breakout} />
