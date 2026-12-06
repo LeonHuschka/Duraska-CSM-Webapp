@@ -35,6 +35,7 @@ export function FunnelClient({
   buttonHeight = 52,
   cardPos = 50,
   cardWidth = 100,
+  cardOffset = 14,
   buttonOffset = 14,
   preview = false,
 }: {
@@ -62,6 +63,8 @@ export function FunnelClient({
   cardPos?: number;
   /** The card's width in percent of the page's; its height follows its ratio. */
   cardWidth?: number;
+  /** The space above the card, in pixels: more moves it down the page. */
+  cardOffset?: number;
   /** The OnlyFans button's distance from the card's bottom edge, in pixels. */
   buttonOffset?: number;
   /** In the editor: drawn, but never fetches the link or leaves. */
@@ -155,7 +158,7 @@ export function FunnelClient({
       aria-label={label}
       aria-disabled={!target}
       style={{
-        marginTop: 14,
+        marginTop: cardOffset,
         display: "block",
         width: `${cardWidth}%`,
         marginLeft: "auto",

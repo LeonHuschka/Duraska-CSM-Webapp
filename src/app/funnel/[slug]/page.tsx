@@ -43,7 +43,7 @@ export default async function GatePage({ params }: { params: Promise<{ slug: str
       link={page.link}
       stat="visitors"
       iconSize={page.icon_size || 37}
-      fade={page.fade_height || 55}
+      fade={page.fade_height ?? 55}
       coverPos={page.cover_pos ?? 50}
       telegram={page.telegram_url ? { base, slug: page.link } : null}
     >

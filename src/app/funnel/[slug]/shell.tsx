@@ -35,6 +35,7 @@ export function FunnelShell({
   iconSize = 34,
   fade = 55,
   coverPos = 50,
+  coverHeight = 100,
   telegram = null,
   preview = false,
   children,
@@ -64,6 +65,11 @@ export function FunnelShell({
   fade?: number;
   /** Where the header picture sits in its square, top (0) to bottom (100). */
   coverPos?: number;
+  /**
+   * How far down the header picture reaches, in percent of the page's width:
+   * 100 is the square under the name; more runs on behind the card.
+   */
+  coverHeight?: number;
   telegram?: ShellTelegram;
   /** In the editor: drawn, never acting. */
   preview?: boolean;
@@ -83,7 +89,17 @@ export function FunnelShell({
       }}
     >
       <div style={{ width: "100%", maxWidth: 480, minHeight: fill, background: "#000", position: "relative" }}>
-        <div style={{ position: "relative", aspectRatio: "1 / 1", background: coverSrc ? "#000" : "#111" }}>
+        {/* The picture lies behind the head, and with a greater height on behind the card too. */}
+        <div
+          style={{
+            position: "absolute",
+            top: 0,
+            left: 0,
+            right: 0,
+            aspectRatio: `100 / ${coverHeight}`,
+            background: coverSrc ? "#000" : "#111",
+          }}
+        >
           {coverSrc && (
             // eslint-disable-next-line @next/next/no-img-element
             <img src={coverSrc} alt="" style={{ width: "100%", height: "100%", objectFit: "cover", objectPosition: `50% ${coverPos}%`, display: "block" }} />
@@ -98,6 +114,8 @@ export function FunnelShell({
               background: "linear-gradient(to top, #000 8%, rgba(0,0,0,.75) 45%, transparent)",
             }}
           />
+        </div>
+        <div style={{ position: "relative", aspectRatio: "1 / 1" }}>
           <div style={{ position: "absolute", left: 0, right: 0, bottom: 14, textAlign: "center" }}>
             <h1
               style={{
@@ -189,7 +207,7 @@ export function FunnelShell({
           </div>
         </div>
 
-        <div style={{ padding: "12px 12px 28px", textAlign: "center" }}>
+        <div style={{ position: "relative", padding: "12px 12px 28px", textAlign: "center" }}>
           {stat === "followers" && page.show_followers && followers != null && (
             <p style={{ margin: 0, fontSize: 15 }}>
               <b>{nf.format(followers)}</b> <span style={{ color: "rgba(255,255,255,.8)" }}>Total Followers</span>

@@ -81,6 +81,8 @@ export function LinkEditor({
     open_cover_pos: page?.open_cover_pos ?? 50,
     card_pos: page?.card_pos ?? 50,
     card_width: page?.card_width ?? 100,
+    card_offset: page?.card_offset ?? 14,
+    open_cover_height: page?.open_cover_height ?? 100,
     button_offset: page?.button_offset ?? 14,
     button_label: page?.button_label ?? "Click to see more ;)",
     destination_url: page?.destination_url ?? "",
@@ -319,7 +321,7 @@ export function LinkEditor({
             </label>
             <Slider
               label="Fade into the header"
-              min={20}
+              min={0}
               max={100}
               value={f.fade_height}
               onChange={(v) => set("fade_height", v)}
@@ -368,6 +370,14 @@ export function LinkEditor({
               onChange={(v) => set("open_cover_pos", v)}
               unit="% · 0 shows the top, 100 the bottom"
             />
+            <Slider
+              label="Picture reaches down to"
+              min={100}
+              max={180}
+              value={f.open_cover_height}
+              onChange={(v) => set("open_cover_height", v)}
+              unit="% of the width · past 100 it runs on behind the card, the fade with it"
+            />
             <Picture
               label="Card picture"
               url={pics.button}
@@ -377,6 +387,14 @@ export function LinkEditor({
               hint="Landscape, 5:4 at the default height. Without one, the header is used."
               empty="uses the header"
               wide
+            />
+            <Slider
+              label="Card position"
+              min={0}
+              max={300}
+              value={f.card_offset}
+              onChange={(v) => set("card_offset", v)}
+              unit="px below the head"
             />
             <Slider
               label="Card size"
@@ -528,6 +546,7 @@ export function LinkEditor({
                   lang={lang}
                   coverSrc={pics.open_cover ?? pics.cover}
                   coverPos={f.open_cover_pos}
+                  coverHeight={f.open_cover_height}
                   fill="100%"
                   stat={null}
                   showBio={false}
@@ -547,6 +566,7 @@ export function LinkEditor({
                     buttonHeight={f.button_height}
                     cardPos={f.card_pos}
                     cardWidth={f.card_width}
+                    cardOffset={f.card_offset}
                     buttonOffset={f.button_offset}
                     label={f.button_label}
                     image={cardImage}

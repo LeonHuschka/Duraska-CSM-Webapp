@@ -57,7 +57,7 @@ export default async function OpenPage({
         link={page.link}
         stat="visitors"
         iconSize={page.icon_size || 37}
-        fade={page.fade_height || 55}
+        fade={page.fade_height ?? 55}
         coverPos={page.cover_pos ?? 50}
         telegram={page.telegram_url ? { base, slug: page.link } : null}
       >
@@ -88,8 +88,9 @@ export default async function OpenPage({
       status={page.open_line ? "" : page.status_text}
       igAvatar={avatar ? pictureUrl(base, "ig", avatar) : null}
       iconSize={page.icon_size || 37}
-      fade={page.fade_height || 55}
+      fade={page.fade_height ?? 55}
       coverPos={page.open_cover_pos ?? 50}
+      coverHeight={page.open_cover_height || 100}
       telegram={page.telegram_url ? { href: page.telegram_url } : null}
     >
       <FunnelClient
@@ -100,6 +101,7 @@ export default async function OpenPage({
         buttonHeight={page.button_height || 52}
         cardPos={page.card_pos ?? 50}
         cardWidth={page.card_width || 100}
+        cardOffset={page.card_offset ?? 14}
         buttonOffset={page.button_offset ?? 14}
         label={page.button_label}
         image={
