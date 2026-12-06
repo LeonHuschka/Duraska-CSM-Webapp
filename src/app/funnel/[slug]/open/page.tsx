@@ -98,6 +98,9 @@ export default async function OpenPage({
         k={k}
         cardHeight={page.card_height || 80}
         buttonHeight={page.button_height || 52}
+        cardPos={page.card_pos ?? 50}
+        cardWidth={page.card_width || 100}
+        buttonOffset={page.button_offset ?? 14}
         label={page.button_label}
         image={
           page.button_image_path

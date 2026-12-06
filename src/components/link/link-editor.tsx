@@ -79,6 +79,9 @@ export function LinkEditor({
     fade_height: page?.fade_height ?? 55,
     cover_pos: page?.cover_pos ?? 50,
     open_cover_pos: page?.open_cover_pos ?? 50,
+    card_pos: page?.card_pos ?? 50,
+    card_width: page?.card_width ?? 100,
+    button_offset: page?.button_offset ?? 14,
     button_label: page?.button_label ?? "Click to see more ;)",
     destination_url: page?.destination_url ?? "",
     theme_bg: page?.theme_bg ?? "#F4B6C6",
@@ -376,6 +379,14 @@ export function LinkEditor({
               wide
             />
             <Slider
+              label="Card size"
+              min={50}
+              max={100}
+              value={f.card_width}
+              onChange={(v) => set("card_width", v)}
+              unit="% of the page's width · keeps its shape"
+            />
+            <Slider
               label="Picture card height"
               min={50}
               max={130}
@@ -384,12 +395,28 @@ export function LinkEditor({
               unit="% of its width · 80 is 5:4"
             />
             <Slider
+              label="Card picture position"
+              min={0}
+              max={100}
+              value={f.card_pos}
+              onChange={(v) => set("card_pos", v)}
+              unit="% · 0 shows the top, 100 the bottom"
+            />
+            <Slider
               label="OnlyFans button height"
               min={40}
               max={80}
               value={f.button_height}
               onChange={(v) => set("button_height", v)}
               unit="px"
+            />
+            <Slider
+              label="OnlyFans button position"
+              min={0}
+              max={240}
+              value={f.button_offset}
+              onChange={(v) => set("button_offset", v)}
+              unit="px above the card's bottom edge"
             />
             <div className="mt-3 grid gap-3 sm:grid-cols-2">
               <Field label="Line under the name" value={f.open_line} onChange={(v) => set("open_line", v)} hint="Page 2: in place of the handle. Empty puts the status line there instead." />
@@ -518,6 +545,9 @@ export function LinkEditor({
                     k={null}
                     cardHeight={f.card_height}
                     buttonHeight={f.button_height}
+                    cardPos={f.card_pos}
+                    cardWidth={f.card_width}
+                    buttonOffset={f.button_offset}
                     label={f.button_label}
                     image={cardImage}
                     ageGate={f.age_gate}

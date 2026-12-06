@@ -33,6 +33,9 @@ export function FunnelClient({
   status = "",
   cardHeight = 80,
   buttonHeight = 52,
+  cardPos = 50,
+  cardWidth = 100,
+  buttonOffset = 14,
   preview = false,
 }: {
   base: string;
@@ -55,6 +58,12 @@ export function FunnelClient({
   cardHeight?: number;
   /** The OnlyFans button's height in pixels. */
   buttonHeight?: number;
+  /** Where the card's picture sits, top (0) to bottom (100). */
+  cardPos?: number;
+  /** The card's width in percent of the page's; its height follows its ratio. */
+  cardWidth?: number;
+  /** The OnlyFans button's distance from the card's bottom edge, in pixels. */
+  buttonOffset?: number;
   /** In the editor: drawn, but never fetches the link or leaves. */
   preview?: boolean;
 }) {
@@ -148,7 +157,9 @@ export function FunnelClient({
       style={{
         marginTop: 14,
         display: "block",
-        width: "100%",
+        width: `${cardWidth}%`,
+        marginLeft: "auto",
+        marginRight: "auto",
         aspectRatio: `100 / ${cardHeight}`,
         position: "relative",
         border: 0,
@@ -163,7 +174,7 @@ export function FunnelClient({
     >
       {image && (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={image} alt="" draggable={false} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover", pointerEvents: "none" }} />
+        <img src={image} alt="" draggable={false} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover", objectPosition: `50% ${cardPos}%`, pointerEvents: "none" }} />
       )}
       {status && (
         <span
@@ -203,7 +214,7 @@ export function FunnelClient({
           position: "absolute",
           left: 14,
           right: 14,
-          bottom: 14,
+          bottom: buttonOffset,
           display: "flex",
           flexDirection: "column",
           alignItems: "center",
