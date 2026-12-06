@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/types/database";
@@ -161,7 +162,13 @@ export async function igAvatarPath(page: Pick<FunnelPage, "persona_id" | "instag
  * sibling links — one per account, so a flag on one shows as that one
  * going quiet. Any of them opens the same page.
  */
-export async function findPage(host: string, slug: string | null): Promise<LivePage | null> {
+/**
+ * The page a request is for. Once per request: the title and the page
+ * itself ask for it, and React's cache hands the second the first answer.
+ */
+export const findPage = cache(findPageOnce);
+
+async function findPageOnce(host: string, slug: string | null): Promise<LivePage | null> {
   const supabase = createAdminClient();
   const domain = host.toLowerCase().replace(/^www\./, "").split(":")[0];
   const { data: page } = await supabase
