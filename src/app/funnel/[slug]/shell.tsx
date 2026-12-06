@@ -34,6 +34,7 @@ export function FunnelShell({
   igAvatar = null,
   iconSize = 34,
   fade = 55,
+  coverPos = 50,
   telegram = null,
   preview = false,
   children,
@@ -61,6 +62,8 @@ export function FunnelShell({
   iconSize?: number;
   /** How far up the header picture the black fade reaches, in percent. */
   fade?: number;
+  /** Where the header picture sits in its square, top (0) to bottom (100). */
+  coverPos?: number;
   telegram?: ShellTelegram;
   /** In the editor: drawn, never acting. */
   preview?: boolean;
@@ -83,7 +86,7 @@ export function FunnelShell({
         <div style={{ position: "relative", aspectRatio: "1 / 1", background: coverSrc ? "#000" : "#111" }}>
           {coverSrc && (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={coverSrc} alt="" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
+            <img src={coverSrc} alt="" style={{ width: "100%", height: "100%", objectFit: "cover", objectPosition: `50% ${coverPos}%`, display: "block" }} />
           )}
           <div
             style={{

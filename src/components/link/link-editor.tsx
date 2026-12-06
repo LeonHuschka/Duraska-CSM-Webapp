@@ -77,6 +77,8 @@ export function LinkEditor({
     card_height: page?.card_height ?? 80,
     button_height: page?.button_height ?? 52,
     fade_height: page?.fade_height ?? 55,
+    cover_pos: page?.cover_pos ?? 50,
+    open_cover_pos: page?.open_cover_pos ?? 50,
     button_label: page?.button_label ?? "Click to see more ;)",
     destination_url: page?.destination_url ?? "",
     theme_bg: page?.theme_bg ?? "#F4B6C6",
@@ -335,6 +337,14 @@ export function LinkEditor({
               hint="Square. Keep it safe for work."
               empty="no picture"
             />
+            <Slider
+              label="Picture position"
+              min={0}
+              max={100}
+              value={f.cover_pos}
+              onChange={(v) => set("cover_pos", v)}
+              unit="% · 0 shows the top, 100 the bottom"
+            />
           </Section>
 
           <Section title="Page 2 — the real page" lead="Opens only through the gate's button, in the phone's own browser; its address alone shows the gate again. The card is the button.">
@@ -346,6 +356,14 @@ export function LinkEditor({
               onFile={(file) => upload(file, "open_cover")}
               hint="Square. Without one, page 1's header is used."
               empty="uses page 1's"
+            />
+            <Slider
+              label="Picture position"
+              min={0}
+              max={100}
+              value={f.open_cover_pos}
+              onChange={(v) => set("open_cover_pos", v)}
+              unit="% · 0 shows the top, 100 the bottom"
             />
             <Picture
               label="Card picture"
@@ -465,6 +483,7 @@ export function LinkEditor({
                   followers={followers}
                   lang={lang}
                   coverSrc={pics.cover}
+                  coverPos={f.cover_pos}
                   fill="100%"
                   stat="visitors"
                   iconSize={f.icon_size}
@@ -481,6 +500,7 @@ export function LinkEditor({
                   followers={followers}
                   lang={lang}
                   coverSrc={pics.open_cover ?? pics.cover}
+                  coverPos={f.open_cover_pos}
                   fill="100%"
                   stat={null}
                   showBio={false}

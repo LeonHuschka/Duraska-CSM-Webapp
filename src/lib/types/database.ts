@@ -1042,6 +1042,8 @@ export type Database = {
           card_height: number;
           button_height: number;
           fade_height: number;
+          cover_pos: number;
+          open_cover_pos: number;
           button_label: string;
           destination_url: string | null;
           cover_path: string | null;
@@ -1079,6 +1081,8 @@ export type Database = {
           card_height?: number;
           button_height?: number;
           fade_height?: number;
+          cover_pos?: number;
+          open_cover_pos?: number;
           button_label?: string;
           destination_url?: string | null;
           cover_path?: string | null;
@@ -1116,6 +1120,8 @@ export type Database = {
           card_height?: number;
           button_height?: number;
           fade_height?: number;
+          cover_pos?: number;
+          open_cover_pos?: number;
           button_label?: string;
           destination_url?: string | null;
           cover_path?: string | null;
