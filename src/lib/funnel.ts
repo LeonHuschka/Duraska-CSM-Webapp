@@ -141,7 +141,7 @@ export function instagramHandle(url: string | null): string | null {
 /**
  * The profile picture of the account the Instagram icon links to, when it
  * is one of the persona's accounts: the scrape keeps it current, so the
- * circle on page 2 changes with the profile.
+ * circle on both pages changes with the profile.
  */
 export async function igAvatarPath(page: Pick<FunnelPage, "persona_id" | "instagram_url">): Promise<string | null> {
   const handle = instagramHandle(page.instagram_url);

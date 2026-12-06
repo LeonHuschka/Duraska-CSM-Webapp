@@ -1,7 +1,7 @@
 import { headers } from "next/headers";
 import { waitUntil } from "@vercel/functions";
 import { notFound } from "next/navigation";
-import { findPage, logEvent, readVisitor } from "@/lib/funnel";
+import { findPage, igAvatarPath, logEvent, readVisitor } from "@/lib/funnel";
 import { pictureUrl } from "@/lib/funnel-pictures";
 import { gateCopy, gateLang } from "@/lib/funnel-i18n";
 import { FunnelShell } from "./shell";
@@ -32,6 +32,8 @@ export default async function GatePage({ params }: { params: Promise<{ slug: str
   // Counted after the answer, never before it: the page waits for nothing.
   waitUntil(logEvent(page, visitor, "view", "gate"));
   const followers = null;
+  // The same circle as page 2: the linked account's picture in a story ring.
+  const avatar = page.instagram_url ? await igAvatarPath(page) : null;
 
   return (
     <FunnelShell
@@ -45,6 +47,7 @@ export default async function GatePage({ params }: { params: Promise<{ slug: str
       iconSize={page.icon_size || 37}
       fade={page.fade_height ?? 55}
       coverPos={page.cover_pos ?? 50}
+      igAvatar={avatar ? pictureUrl(base, "ig", avatar) : null}
       telegram={page.telegram_url ? { base, slug: page.link } : null}
     >
       <GateClient base={base} slug={page.link} copy={gateCopy(h.get("accept-language"))} breakout={page.breakout} />

@@ -538,6 +538,7 @@ export function LinkEditor({
                   lang={lang}
                   coverSrc={pics.cover}
                   coverPos={f.cover_pos}
+                  igAvatar={page && f.instagram_url ? `${base}/ig` : null}
                   fill="100%"
                   stat="visitors"
                   iconSize={f.icon_size}

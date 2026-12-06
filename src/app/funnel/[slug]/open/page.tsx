@@ -46,6 +46,7 @@ export default async function OpenPage({
   waitUntil(logEvent(page, visitor, "view", admitted ? "open" : "open-refused"));
   const followers = null;
 
+  const avatar = page.instagram_url ? await igAvatarPath(page) : null;
   if (!admitted) {
     return (
       <FunnelShell
@@ -59,6 +60,7 @@ export default async function OpenPage({
         iconSize={page.icon_size || 37}
         fade={page.fade_height ?? 55}
         coverPos={page.cover_pos ?? 50}
+        igAvatar={avatar ? pictureUrl(base, "ig", avatar) : null}
         telegram={page.telegram_url ? { base, slug: page.link } : null}
       >
         <GateClient base={base} slug={page.link} copy={gateCopy(h.get("accept-language"))} breakout={page.breakout} />
@@ -66,7 +68,6 @@ export default async function OpenPage({
     );
   }
 
-  const avatar = page.instagram_url ? await igAvatarPath(page) : null;
   return (
     <FunnelShell
       page={page}
