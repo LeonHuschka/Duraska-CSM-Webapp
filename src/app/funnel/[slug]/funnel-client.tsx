@@ -143,7 +143,7 @@ export function FunnelClient({
         marginTop: 14,
         display: "block",
         width: "100%",
-        aspectRatio: "16 / 11",
+        aspectRatio: "5 / 4",
         position: "relative",
         border: 0,
         padding: 0,

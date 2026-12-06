@@ -342,7 +342,7 @@ export function LinkEditor({
               busy={uploading === "button"}
               disabled={!page}
               onFile={(file) => upload(file, "button")}
-              hint="Landscape, roughly 4:3. Without one, the header is used."
+              hint="Landscape, roughly 5:4. Without one, the header is used."
               empty="uses the header"
               wide
             />
