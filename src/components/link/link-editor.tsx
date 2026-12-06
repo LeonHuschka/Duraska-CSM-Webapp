@@ -296,6 +296,19 @@ export function LinkEditor({
             <div className="mt-3 flex flex-wrap gap-4">
               <Toggle label="Verified badge" checked={f.verified} onChange={(v) => set("verified", v)} />
             </div>
+            <label className="mt-3 flex items-center gap-3 text-xs">
+              <span className="w-40 shrink-0 font-medium">IG and TG circles</span>
+              <input
+                type="range"
+                min={28}
+                max={56}
+                step={1}
+                value={f.icon_size}
+                onChange={(e) => set("icon_size", Number(e.target.value))}
+                className="w-48"
+              />
+              <span className="tabular-nums text-muted-foreground">{f.icon_size} px · both pages</span>
+            </label>
           </Section>
 
           <Section
@@ -339,24 +352,6 @@ export function LinkEditor({
               <Field label="Button text" value={f.button_label} onChange={(v) => set("button_label", v)} hint="Next to the OnlyFans mark." />
               <Field label="Telegram button text" value={f.telegram_label} onChange={(v) => set("telegram_label", v)} hint="The button over the card." />
             </div>
-            <label className="mt-3 flex items-center gap-3 text-xs">
-              <span className="w-40 shrink-0 font-medium">IG and TG circles</span>
-              <input
-                type="range"
-                min={28}
-                max={52}
-                step={1}
-                value={f.icon_size}
-                onChange={(e) => set("icon_size", Number(e.target.value))}
-                className="w-48"
-              />
-              <span className="tabular-nums text-muted-foreground">{f.icon_size} px</span>
-              {f.icon_size !== 37 && (
-                <button type="button" className="text-muted-foreground underline" onClick={() => set("icon_size", 37)}>
-                  reset
-                </button>
-              )}
-            </label>
             <div className="mt-3">
               <Toggle label="Telegram button over the card (the shortcut in the head stays)" checked={f.telegram_button} onChange={(v) => set("telegram_button", v)} />
             </div>
@@ -445,6 +440,7 @@ export function LinkEditor({
                   coverSrc={pics.cover}
                   fill="100%"
                   stat="visitors"
+                  iconSize={f.icon_size}
                   telegram={f.telegram_url ? { href: "#" } : null}
                   preview
                 >
