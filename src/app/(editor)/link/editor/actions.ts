@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { requireActivePersonaId } from "@/lib/persona";
+import { LINE_FONTS } from "@/lib/funnel-fonts";
 
 async function requireStaff(supabase: Awaited<ReturnType<typeof createClient>>, personaId: string) {
   const {
@@ -36,6 +37,10 @@ export type FunnelForm = {
   card_offset: number;
   open_cover_height: number;
   open_name_offset: number;
+  open_line_size: number;
+  open_line_weight: number;
+  open_line_font: string;
+  open_line_width: number;
   button_offset: number;
   button_label: string;
   destination_url: string;
@@ -95,6 +100,10 @@ export async function saveFunnelPage(id: string | null, f: FunnelForm) {
     cover_pos: Math.min(100, Math.max(0, Math.round(Number(f.cover_pos ?? 50)))),
     open_cover_pos: Math.min(100, Math.max(0, Math.round(Number(f.open_cover_pos ?? 50)))),
     card_offset: Math.min(300, Math.max(0, Math.round(Number(f.card_offset ?? 14)))),
+    open_line_size: Math.min(32, Math.max(10, Math.round(Number(f.open_line_size) || 14))),
+    open_line_weight: Math.min(900, Math.max(300, Math.round((Number(f.open_line_weight) || 400) / 100) * 100)),
+    open_line_font: f.open_line_font in LINE_FONTS ? f.open_line_font : "inter",
+    open_line_width: Math.min(100, Math.max(40, Math.round(Number(f.open_line_width) || 100))),
     open_name_offset: Math.min(250, Math.max(-250, Math.round(Number(f.open_name_offset ?? 0)))),
     open_cover_height: Math.min(180, Math.max(100, Math.round(Number(f.open_cover_height) || 100))),
     card_width: Math.min(100, Math.max(50, Math.round(Number(f.card_width) || 100))),

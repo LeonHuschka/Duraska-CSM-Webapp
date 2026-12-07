@@ -86,6 +86,12 @@ export default async function OpenPage({
       showBio={false}
       // Her line under the name; "Available now" sits on the card.
       subtitle={page.open_line}
+      lineStyle={{
+        size: page.open_line_size || 14,
+        weight: page.open_line_weight || 400,
+        font: page.open_line_font || "inter",
+        width: page.open_line_width || 100,
+      }}
       status={page.open_line ? "" : page.status_text}
       igAvatar={avatar ? pictureUrl(base, "ig", avatar) : null}
       iconSize={page.icon_size || 37}

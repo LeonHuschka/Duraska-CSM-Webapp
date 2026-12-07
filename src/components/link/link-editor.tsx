@@ -19,6 +19,7 @@ import {
 import type { Database } from "@/lib/types/database";
 import { gateCopy } from "@/lib/funnel-i18n";
 import { FunnelShell } from "@/app/funnel/[slug]/shell";
+import { LINE_FONTS } from "@/lib/funnel-fonts";
 import { GateClient } from "@/app/funnel/[slug]/gate-client";
 import { FunnelClient } from "@/app/funnel/[slug]/funnel-client";
 
@@ -84,6 +85,10 @@ export function LinkEditor({
     card_offset: page?.card_offset ?? 14,
     open_cover_height: page?.open_cover_height ?? 100,
     open_name_offset: page?.open_name_offset ?? 0,
+    open_line_size: page?.open_line_size ?? 14,
+    open_line_weight: page?.open_line_weight ?? 400,
+    open_line_font: page?.open_line_font ?? "inter",
+    open_line_width: page?.open_line_width ?? 100,
     button_offset: page?.button_offset ?? 14,
     button_label: page?.button_label ?? "Click to see more ;)",
     destination_url: page?.destination_url ?? "",
@@ -451,6 +456,41 @@ export function LinkEditor({
               <Field label="Button text" value={f.button_label} onChange={(v) => set("button_label", v)} hint="Next to the OnlyFans mark." />
               <Field label="Telegram button text" value={f.telegram_label} onChange={(v) => set("telegram_label", v)} hint="The button over the card." />
             </div>
+            <div className="mt-4 rounded-lg border border-border/40 p-3">
+              <p className="text-xs font-medium">The line under the name</p>
+              <label className="mt-3 flex items-center gap-3 text-xs">
+                <span className="w-40 shrink-0 font-medium">Font</span>
+                <select
+                  value={f.open_line_font}
+                  onChange={(e) => set("open_line_font", e.target.value)}
+                  className="h-8 w-48 rounded-md border border-border/50 bg-card px-2 text-xs"
+                >
+                  {Object.entries(LINE_FONTS).map(([key, font]) => (
+                    <option key={key} value={key}>
+                      {font.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <Slider label="Size" min={10} max={32} value={f.open_line_size} onChange={(v) => set("open_line_size", v)} unit="px" />
+              <Slider
+                label="Weight"
+                min={300}
+                max={900}
+                step={100}
+                value={f.open_line_weight}
+                onChange={(v) => set("open_line_weight", v)}
+                unit="· 400 normal, 700 bold"
+              />
+              <Slider
+                label="Width"
+                min={40}
+                max={100}
+                value={f.open_line_width}
+                onChange={(v) => set("open_line_width", v)}
+                unit="% of the page · narrower wraps sooner"
+              />
+            </div>
             <div className="mt-3">
               <Toggle label="Telegram button over the card (the shortcut in the head stays)" checked={f.telegram_button} onChange={(v) => set("telegram_button", v)} />
             </div>
@@ -562,6 +602,7 @@ export function LinkEditor({
                   stat={null}
                   showBio={false}
                   subtitle={f.open_line}
+                  lineStyle={{ size: f.open_line_size, weight: f.open_line_weight, font: f.open_line_font, width: f.open_line_width }}
                   status={f.open_line ? "" : f.status_text}
                   igAvatar={page && f.instagram_url ? `${base}/ig` : null}
                   iconSize={f.icon_size}
@@ -609,6 +650,7 @@ function Slider({
   label,
   min,
   max,
+  step = 1,
   value,
   onChange,
   unit,
@@ -616,6 +658,7 @@ function Slider({
   label: string;
   min: number;
   max: number;
+  step?: number;
   value: number;
   onChange: (v: number) => void;
   unit: string;
@@ -623,7 +666,7 @@ function Slider({
   return (
     <label className="mt-3 flex items-center gap-3 text-xs">
       <span className="w-40 shrink-0 font-medium">{label}</span>
-      <input type="range" min={min} max={max} step={1} value={value} onChange={(e) => onChange(Number(e.target.value))} className="w-48" />
+      <input type="range" min={min} max={max} step={step} value={value} onChange={(e) => onChange(Number(e.target.value))} className="w-48" />
       <span className="tabular-nums text-muted-foreground">
         {value} {unit}
       </span>

@@ -1,5 +1,6 @@
 import { TelegramIcon, VisitorsToday } from "./telegram";
 import { visitorsToday } from "@/lib/funnel-visitors";
+import { LINE_FONTS, type LineFont } from "@/lib/funnel-fonts";
 /** The fields of a page the head shows. */
 export type ShellPage = {
   display_name: string;
@@ -9,6 +10,9 @@ export type ShellPage = {
   show_followers: boolean;
   bio_line: string;
 };
+
+/** How the line under the name is set. */
+export type LineStyle = { size: number; weight: number; font: string; width: number };
 
 /** Where the Telegram icon leads: straight there, or asked for on the tap. */
 export type ShellTelegram = { href: string } | { base: string; slug: string } | null;
@@ -31,6 +35,7 @@ export function FunnelShell({
   showBio = true,
   status = "",
   subtitle = "",
+  lineStyle = null,
   igAvatar = null,
   iconSize = 34,
   fade = 55,
@@ -58,6 +63,8 @@ export function FunnelShell({
   status?: string;
   /** A plain line under the name, in place of the handle (page 2). */
   subtitle?: string;
+  /** The line's size, weight, font and width; none keeps the plain 14px line. */
+  lineStyle?: LineStyle | null;
   /** The linked Instagram account's picture, drawn in a story ring; else the Instagram mark. */
   igAvatar?: string | null;
   /** The Instagram and Telegram circles' size. */
@@ -164,7 +171,21 @@ export function FunnelShell({
                 {status}
               </p>
             ) : subtitle ? (
-              <p style={{ margin: "4px 0 0", fontSize: 14, color: "rgba(255,255,255,.85)" }}>{subtitle}</p>
+              <p
+                style={{
+                  margin: "4px auto 0",
+                  fontSize: lineStyle?.size ?? 14,
+                  fontWeight: lineStyle?.weight ?? 400,
+                  fontFamily: LINE_FONTS[(lineStyle?.font ?? "inter") as LineFont]?.family ?? "inherit",
+                  maxWidth: `${lineStyle?.width ?? 100}%`,
+                  padding: "0 12px",
+                  boxSizing: "border-box",
+                  lineHeight: 1.3,
+                  color: "rgba(255,255,255,.85)",
+                }}
+              >
+                {subtitle}
+              </p>
             ) : page.handle && (
               <p style={{ margin: "2px 0 0", fontSize: 13, color: "rgba(255,255,255,.65)" }}>@{page.handle.replace(/^@/, "")}</p>
             )}
