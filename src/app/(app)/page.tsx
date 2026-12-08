@@ -17,16 +17,17 @@ import { PipelineTab } from "@/components/pipeline/pipeline-tab";
 export const maxDuration = 300;
 import { AccountsTab } from "@/components/pipeline/accounts-tab";
 import { LinkTab } from "@/components/pipeline/link/link-tab";
+import { periodOf } from "@/lib/funnel-dashboard";
 import { PERIODS, type PeriodKey } from "@/lib/account-analytics";
 
 export default async function DashboardPage({
   searchParams,
 }: {
-  searchParams?: Promise<{ view?: string; tab?: string; period?: string; days?: string }>;
+  searchParams?: Promise<{ view?: string; tab?: string; period?: string; range?: string; day?: string }>;
 }) {
   const sp = (await searchParams) ?? {};
   const tab = sp.tab === "accounts" ? "accounts" : sp.tab === "link" ? "link" : "pipeline";
-  const linkDays = ([7, 30, 90] as const).find((d) => String(d) === sp.days) ?? 7;
+  const linkPeriod = periodOf(sp.range, sp.day);
   const period = PERIODS.some((p) => p.key === sp.period) ? (sp.period as PeriodKey) : "30d";
   const supabase = await createClient();
   const {
@@ -242,7 +243,7 @@ export default async function DashboardPage({
           ) : tab === "link" ? (
             <LinkTab
               personaId={personaId}
-              days={linkDays}
+              period={linkPeriod}
               canEdit={active.role === "owner" || active.role === "manager"}
             />
           ) : (

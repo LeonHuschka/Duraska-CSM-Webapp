@@ -2,7 +2,8 @@ import Link from "next/link";
 import { DoorOpen, Eye, Smartphone, MousePointerClick, Pencil, Percent, type LucideIcon } from "lucide-react";
 import { ChangeChip, StatTile, type Tone } from "@/components/ui/stat-tile";
 import { createClient } from "@/lib/supabase/server";
-import { funnelDashboard, type Period } from "@/lib/funnel-dashboard";
+import { berlinToday, funnelDashboard, PERIOD_KEYS, type Period, type PeriodKey } from "@/lib/funnel-dashboard";
+import { DayPicker } from "./day-picker";
 import { WorldMap } from "./world-map";
 import { countryName } from "@/lib/country-name";
 import { DailyChart, HourlyChart } from "./charts";
@@ -13,7 +14,9 @@ const nf = new Intl.NumberFormat("de-DE");
  * The link-in-bio page's dashboard: what the page did in the period, who
  * came, from where, and when — and what was turned away.
  */
-export async function LinkTab({ personaId, days, canEdit }: { personaId: string; days: Period; canEdit: boolean }) {
+const PERIOD_LABEL: Record<PeriodKey, string> = { "1d": "1 day", "7d": "7 days", "30d": "30 days", all: "All time" };
+
+export async function LinkTab({ personaId, period, canEdit }: { personaId: string; period: Period; canEdit: boolean }) {
   const supabase = await createClient();
   const { data: page } = await supabase
     .from("funnel_pages")
@@ -37,7 +40,7 @@ export async function LinkTab({ personaId, days, canEdit }: { personaId: string;
   }
 
   const [d, { data: siblings }] = await Promise.all([
-    funnelDashboard(supabase, page.id, days, page.ignored_countries ?? [], page.slug),
+    funnelDashboard(supabase, page.id, period, page.ignored_countries ?? [], page.slug),
     supabase.from("funnel_links").select("slug, label, enabled").eq("page_id", page.id).order("created_at"),
   ]);
   // Every address the page has, with what it did — a link nobody has
@@ -84,19 +87,20 @@ export async function LinkTab({ personaId, days, canEdit }: { personaId: string;
             </a>
           )}
           <div className="flex gap-1 rounded-lg bg-muted/40 p-0.5">
-          {([7, 30, 90] as Period[]).map((p) => (
-            <Link
-              key={p}
-              href={`/?tab=link&days=${p}`}
-              scroll={false}
-              className={`rounded-md px-2.5 py-1 text-[11px] transition-colors ${
-                p === days ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              {p} days
-            </Link>
-          ))}
-        </div>
+            {PERIOD_KEYS.map((p) => (
+              <Link
+                key={p}
+                href={`/?tab=link&range=${p}`}
+                scroll={false}
+                className={`rounded-md px-2.5 py-1 text-[11px] transition-colors ${
+                  p === period.key ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                {PERIOD_LABEL[p]}
+              </Link>
+            ))}
+          </div>
+          <DayPicker day={period.day} max={berlinToday()} />
         </div>
       </div>
 
@@ -146,10 +150,10 @@ export async function LinkTab({ personaId, days, canEdit }: { personaId: string;
 
       {/* KPIs against the period before */}
       <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
-        <Kpi icon={Eye} tone="violet" label="Page views" value={nf.format(d.views)} delta={change(d.views, d.prev.views)} spark={d.daily.map((r) => r[1])} />
-        <Kpi icon={DoorOpen} tone="blue" label="Made it to the real page" value={nf.format(d.opened)} delta={change(d.opened, d.prev.opened)} />
-        <Kpi icon={MousePointerClick} tone="rose" label="Link clicks" value={nf.format(d.clicks)} delta={change(d.clicks, d.prev.clicks)} spark={d.daily.map((r) => r[2])} />
-        <Kpi icon={Percent} tone="green" label="Click rate" value={d.ctr == null ? "—" : `${(d.ctr * 100).toFixed(1)}%`} delta={change(d.ctr, d.prev.ctr)} />
+        <Kpi icon={Eye} tone="violet" label="Page views" value={nf.format(d.views)} delta={change(d.views, d.prev?.views ?? null)} spark={d.daily.map((r) => r[1])} />
+        <Kpi icon={DoorOpen} tone="blue" label="Made it to the real page" value={nf.format(d.opened)} delta={change(d.opened, d.prev?.opened ?? null)} />
+        <Kpi icon={MousePointerClick} tone="rose" label="Link clicks" value={nf.format(d.clicks)} delta={change(d.clicks, d.prev?.clicks ?? null)} spark={d.daily.map((r) => r[2])} />
+        <Kpi icon={Percent} tone="green" label="Click rate" value={d.ctr == null ? "—" : `${(d.ctr * 100).toFixed(1)}%`} delta={change(d.ctr, d.prev?.ctr ?? null)} />
         <Kpi
           icon={Smartphone}
           tone="amber"
@@ -290,7 +294,7 @@ function Kpi({
             <span>vs previous</span>
           </>
         ) : (
-          <span>{hint ?? "no previous period yet"}</span>
+          <span>{hint ?? "no comparison"}</span>
         )
       }
     />
