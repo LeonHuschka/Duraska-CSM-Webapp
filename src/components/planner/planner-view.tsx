@@ -379,6 +379,7 @@ export function PlannerView({
           </div>
         </div>
         <div className="ml-auto flex flex-wrap items-center gap-2">
+          <Clocks />
           <Settings accountId={account.id} tz={tz} perDay={account.perDay} />
           <ConnectionPill accountId={account.id} connection={connection} migrated={migrated} />
         </div>
@@ -1016,6 +1017,36 @@ function Stat({
       <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">{label}</p>
       <p className={`mt-0.5 truncate text-xl font-semibold tabular-nums ${color}`}>{value}</p>
       <p className="truncate text-[11px] text-muted-foreground">{hint}</p>
+    </div>
+  );
+}
+
+const CLOCKS = [
+  { tz: "Europe/Berlin", label: "Berlin" },
+  { tz: "America/Los_Angeles", label: "Los Angeles" },
+];
+
+/** The time now in Berlin and Los Angeles, ticking; drawn once mounted. */
+function Clocks() {
+  const [now, setNow] = useState<Date | null>(null);
+  useEffect(() => {
+    setNow(new Date());
+    const t = setInterval(() => setNow(new Date()), 10_000);
+    return () => clearInterval(t);
+  }, []);
+  return (
+    <div className="flex items-center gap-1.5 rounded-full border border-border/50 px-2.5 py-1 text-xs text-muted-foreground">
+      <Clock className="h-3.5 w-3.5" />
+      {CLOCKS.map((c, i) => (
+        <span key={c.tz} className="flex items-center gap-1">
+          {i > 0 && <span className="text-muted-foreground/40">·</span>}
+          {c.label}
+          <b className="font-semibold tabular-nums text-foreground">
+            {now ? now.toLocaleTimeString("de-DE", { timeZone: c.tz, hour: "2-digit", minute: "2-digit" }) : "--:--"}
+          </b>
+          {now && <span className="text-[10px] text-muted-foreground/60">{now.toLocaleDateString("en-GB", { timeZone: c.tz, weekday: "short" })}</span>}
+        </span>
+      ))}
     </div>
   );
 }
