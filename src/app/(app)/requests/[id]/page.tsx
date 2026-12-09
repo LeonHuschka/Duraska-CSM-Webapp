@@ -1,3 +1,4 @@
+import { isGalleryPath, signInspo } from "@/lib/inspo-media";
 import { getActivePersonaId } from "@/lib/persona";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
@@ -73,6 +74,10 @@ export default async function RequestDetailPage({
   const trial = await trialVideos(supabase, id);
   if (trial) inspoVideoPath = trial.original;
   const viralVideoPath = trial?.viral ?? null;
+  // A photo post or carousel is kept as its pictures, not as one reel.
+  const inspoPictures =
+    inspoVideoPath && isGalleryPath(inspoVideoPath) ? await signInspo(supabase, inspoVideoPath) : [];
+  if (inspoPictures.length) inspoVideoPath = null;
 
   // Generate signed URLs for all assets (originals + thumbnails) in one batch
   const allPaths = new Set<string>();
@@ -105,6 +110,7 @@ export default async function RequestDetailPage({
       personaId={personaId}
       inspoVideoUrl={inspoVideoPath ? (urlByPath[inspoVideoPath] ?? null) : null}
       viralVideoUrl={viralVideoPath ? (urlByPath[viralVideoPath] ?? null) : null}
+      inspoPictures={inspoPictures}
       trial={trial ? { id: trial.id, inspoLink: trial.inspoLink } : null}
     />
   );

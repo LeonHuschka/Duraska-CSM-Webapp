@@ -2,7 +2,8 @@ import "server-only";
 import { layoutNote } from "@/lib/note-layout";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/types/database";
-import { deleteMessage, instagramKey, REACTION, sendVideo, setMessageReaction } from "@/lib/telegram";
+import { deleteMessage, instagramKey, REACTION, sendMediaGroup, sendVideo, setMessageReaction } from "@/lib/telegram";
+import { galleryPaths, isGalleryPath } from "@/lib/inspo-media";
 import { apifyError, apifyRunSync } from "@/lib/apify";
 
 /**
@@ -79,23 +80,17 @@ export async function fetchInspoVideo(
   let bytes: Uint8Array | null = null;
 
   if (!path) {
-    const resolved = await resolveVideoUrl(link.url);
-    if (!resolved.ok) return fail(resolved.note);
-
-    bytes = await downloadVideo(resolved.url);
-    if (!bytes) return fail("download failed, or not a video Telegram would take");
-
-    path = `personas/${link.persona_id}/inspo/${linkId}.mp4`;
-    const { error: upErr } = await supabase.storage
-      .from("content-assets")
-      .upload(path, bytes, { contentType: "video/mp4", upsert: true });
-    if (upErr) return fail(`storage: ${upErr.message}`);
+    // A reel, or the pictures of a photo post or carousel.
+    const stored = await storeMedia(supabase, link.url, `personas/${link.persona_id}/inspo/${linkId}`);
+    if (!stored.ok) return fail(stored.note);
+    path = stored.path;
+    bytes = stored.bytes;
 
     await supabase
       .from("content_links")
       .update({
         video_path: path,
-        video_size: bytes.byteLength,
+        video_size: stored.size,
         video_fetched_at: new Date().toISOString(),
         video_error: null,
       })
@@ -107,6 +102,24 @@ export async function fetchInspoVideo(
   // The link row moves to the new message id, because that is the message
   // the model will react to from now on.
   if (link.video_message_id == null) {
+    // A post's pictures go in as one album, the link and notes under the first.
+    if (isGalleryPath(path)) {
+      const items: { kind: "photo" | "video"; bytes: Uint8Array }[] = [];
+      for (const p of await galleryPaths(supabase, path)) {
+        const { data: blob } = await supabase.storage.from("content-assets").download(p);
+        if (blob) items.push({ kind: p.endsWith(".mp4") ? "video" : "photo", bytes: new Uint8Array(await blob.arrayBuffer()) });
+      }
+      if (!items.length) return fail("stored copy unreadable");
+      const album = await sendMediaGroup({
+        chat_id: link.chat_id,
+        message_thread_id: link.message_thread_id,
+        items,
+        caption: caption(link.url, notes ?? null),
+        parse_mode: "HTML",
+      });
+      if (!album.ok || !album.ids?.length) return fail(`telegram: ${album.error ?? "no message id"}`);
+      return moved(album.ids[0]);
+    }
     if (!bytes) {
       const { data: blob } = await supabase.storage.from("content-assets").download(path);
       if (!blob) return fail("stored copy unreadable");
@@ -121,7 +134,13 @@ export async function fetchInspoVideo(
       parse_mode: "HTML",
     });
     if (!sent.ok || !sent.result) return fail(`telegram: ${sent.error ?? "no message id"}`);
-    const newId = sent.result.message_id;
+    return moved(sent.result.message_id);
+  }
+
+  return { linkId, ok: true, note: "already had its video" };
+
+  async function moved(newId: number): Promise<VideoResult> {
+    if (!link) return { linkId, ok: false, note: "no such link" };
     await supabase
       .from("content_links")
       .update({ message_id: newId, video_message_id: newId, video_error: null })
@@ -136,8 +155,6 @@ export async function fetchInspoVideo(
     }
     return { linkId, ok: true, note: "posted; original deleted" };
   }
-
-  return { linkId, ok: true, note: "already had its video" };
 }
 
 /**
@@ -171,18 +188,11 @@ export async function fetchRequestInspo(
     await supabase.from("content_requests").update({ inspo_video_error: note }).eq("id", requestId);
     return { ok: false, note };
   };
-  const resolved = await resolveVideoUrl(r.inspo_link);
-  if (!resolved.ok) return fail(resolved.note);
-  const bytes = await downloadVideo(resolved.url);
-  if (!bytes) return fail("download failed");
-  const path = `personas/${r.persona_id}/inspo/request-${requestId}.mp4`;
-  const { error } = await supabase.storage
-    .from("content-assets")
-    .upload(path, bytes, { contentType: "video/mp4", upsert: true });
-  if (error) return fail(`storage: ${error.message}`);
+  const stored = await storeMedia(supabase, r.inspo_link, `personas/${r.persona_id}/inspo/request-${requestId}`);
+  if (!stored.ok) return fail(stored.note);
   await supabase
     .from("content_requests")
-    .update({ inspo_video_path: path, inspo_video_error: null })
+    .update({ inspo_video_path: stored.path, inspo_video_error: null })
     .eq("id", requestId);
   return { ok: true, note: "stored" };
 }
@@ -210,7 +220,8 @@ export async function fetchTrialInspo(
       .not("video_path", "is", null)
       .limit(1)
       .maybeSingle();
-    if (copy?.video_path) {
+    // Only a reel will do as a trial's original, not a post's pictures.
+    if (copy?.video_path && !isGalleryPath(copy.video_path)) {
       await supabase.from("trials").update({ inspo_video_path: copy.video_path }).eq("id", trialId);
       return { ok: true, note: "the topic has a copy" };
     }
@@ -337,9 +348,83 @@ export async function resolveFacebookVideoUrl(
   return { ok: true, url };
 }
 
-export async function resolveVideoUrl(
+/**
+ * Fetch a post and keep it under `base`: a reel as `base.mp4`, a photo post
+ * or carousel as `base/0.jpg`, `base/1.mp4`, … (see inspo-media). Answers
+ * the first file's path; for a reel also its bytes, to post without reading
+ * them back.
+ */
+export async function storeMedia(
+  supabase: Db,
+  postUrl: string,
+  base: string
+): Promise<{ ok: true; path: string; size: number; bytes: Uint8Array | null } | { ok: false; note: string }> {
+  const resolved = await resolveMedia(postUrl);
+  if (!resolved.ok) return resolved;
+  const items = resolved.items;
+
+  if (items.length === 1 && items[0].video) {
+    const bytes = await downloadVideo(items[0].url);
+    if (!bytes) return { ok: false, note: "download failed, or not a video Telegram would take" };
+    const path = `${base}.mp4`;
+    const { error } = await supabase.storage
+      .from("content-assets")
+      .upload(path, bytes, { contentType: "video/mp4", upsert: true });
+    if (error) return { ok: false, note: `storage: ${error.message}` };
+    return { ok: true, path, size: bytes.byteLength, bytes };
+  }
+
+  // Telegram's albums stop at ten.
+  const paths: string[] = [];
+  let size = 0;
+  for (const it of items.slice(0, 10)) {
+    const bytes = it.video ? await downloadVideo(it.url) : await downloadImage(it.url);
+    if (!bytes) continue;
+    const path = `${base}/${paths.length}.${it.video ? "mp4" : "jpg"}`;
+    const { error } = await supabase.storage
+      .from("content-assets")
+      .upload(path, bytes, { contentType: it.video ? "video/mp4" : "image/jpeg", upsert: true });
+    if (error) return { ok: false, note: `storage: ${error.message}` };
+    paths.push(path);
+    size += bytes.byteLength;
+  }
+  if (!paths.length) return { ok: false, note: "download failed — none of the post's pictures came" };
+  return { ok: true, path: paths[0], size, bytes: null };
+}
+
+/** A picture on Meta's CDN; Telegram takes up to 10 MB as a photo. */
+async function downloadImage(url: string): Promise<Uint8Array | null> {
+  const res = await fetch(url, {
+    headers: { "user-agent": UA, accept: "image/jpeg,image/*;q=0.9,*/*;q=0.5" },
+    signal: AbortSignal.timeout(30_000),
+  }).catch(() => null);
+  if (!res || !res.ok) return null;
+  const bytes = new Uint8Array(await res.arrayBuffer());
+  if (bytes.byteLength > 10 * 1024 * 1024 || bytes.byteLength < 1_000) return null;
+  return bytes;
+}
+
+type Media = { url: string; video: boolean };
+
+/** The best rendition of one piece of a post: its video, else its biggest picture. */
+function mediaOf(o: Record<string, unknown>): Media | null {
+  const versions = o.video_versions as { url?: string; height?: number }[] | undefined;
+  const best = Array.isArray(versions)
+    ? versions.filter((v) => v?.url).sort((a, b) => (b.height ?? 0) - (a.height ?? 0))[0]
+    : undefined;
+  const video = best?.url ?? (typeof o.video_url === "string" ? o.video_url : null);
+  if (video) return { url: video, video: true };
+  const images = ((o.image_versions2 ?? o.image_versions) as { items?: { url?: string; width?: number }[] } | undefined)?.items;
+  const pic = Array.isArray(images)
+    ? images.filter((v) => v?.url).sort((a, b) => (b.width ?? 0) - (a.width ?? 0))[0]
+    : undefined;
+  return pic?.url ? { url: pic.url, video: false } : null;
+}
+
+/** Everything a post shows: the reel, the picture, or each piece of a carousel. */
+export async function resolveMedia(
   postUrl: string
-): Promise<{ ok: true; url: string } | { ok: false; note: string }> {
+): Promise<{ ok: true; items: Media[] } | { ok: false; note: string }> {
   if (!process.env.APIFY_TOKEN && !process.env.APIFY_TOKEN_2) return { ok: false, note: "APIFY_TOKEN not set" };
   const res = await apifyRunSync(ACTOR, { postUrls: [postUrl] }, {
     query: { timeout: ACTOR_TIMEOUT_S },
@@ -347,19 +432,25 @@ export async function resolveVideoUrl(
   }).catch(() => null);
   if (!res) return { ok: false, note: "resolver unreachable" };
   if (!res.ok) return { ok: false, note: `resolver answered ${await apifyError(res)}` };
-  const items = (await res.json().catch(() => null)) as Record<string, unknown>[] | null;
-  if (!Array.isArray(items)) return { ok: false, note: `resolver answered ${res.status}` };
-  const item = items[0];
+  const list = (await res.json().catch(() => null)) as Record<string, unknown>[] | null;
+  if (!Array.isArray(list)) return { ok: false, note: `resolver answered ${res.status}` };
+  const item = list[0];
   if (!item) return { ok: false, note: "post not readable — gone, private or age-gated" };
   if (item.error) return { ok: false, note: `post not readable — ${String(item.error).slice(0, 80)}` };
-  if (item.is_video === false || item.is_video === "False") return { ok: false, note: "not a video" };
+  const pieces = Array.isArray(item.carousel_media) && item.carousel_media.length
+    ? (item.carousel_media as Record<string, unknown>[])
+    : [item];
+  const items = pieces.map(mediaOf).filter((m): m is Media => !!m);
+  if (!items.length) return { ok: false, note: "nothing to fetch in the answer" };
+  return { ok: true, items };
+}
 
-  // The best rendition Instagram offers, then whatever it calls the video.
-  const versions = item.video_versions as { url?: string; height?: number }[] | undefined;
-  const best = Array.isArray(versions)
-    ? versions.filter((v) => v?.url).sort((a, b) => (b.height ?? 0) - (a.height ?? 0))[0]
-    : undefined;
-  const url = best?.url ?? (typeof item.video_url === "string" ? item.video_url : null);
-  if (!url) return { ok: false, note: "no video url in the answer" };
-  return { ok: true, url };
+/** A reel's video, for where only a video will do (a trial's original). */
+export async function resolveVideoUrl(
+  postUrl: string
+): Promise<{ ok: true; url: string } | { ok: false; note: string }> {
+  const media = await resolveMedia(postUrl);
+  if (!media.ok) return media;
+  if (media.items.length !== 1 || !media.items[0].video) return { ok: false, note: "not a video" };
+  return { ok: true, url: media.items[0].url };
 }

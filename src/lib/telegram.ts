@@ -183,6 +183,63 @@ export async function sendPhoto(opts: {
   }
 }
 
+/**
+ * Post up to ten pictures and videos as one album, the caption under the
+ * first. Telegram wants at least two; one goes out as a photo or video.
+ * Answers the album's message ids in order.
+ */
+export async function sendMediaGroup(opts: {
+  chat_id: number | string;
+  items: { kind: "photo" | "video"; bytes: Uint8Array; mime?: string | null }[];
+  message_thread_id?: number | null;
+  caption?: string;
+  parse_mode?: "HTML" | "Markdown";
+}): Promise<{ ok: boolean; ids?: number[]; error?: string }> {
+  const items = opts.items.slice(0, 10);
+  if (items.length === 0) return { ok: false, error: "nothing to send" };
+  if (items.length === 1) {
+    const one = items[0];
+    const sent =
+      one.kind === "photo"
+        ? await sendPhoto({ chat_id: opts.chat_id, photo: one.bytes, message_thread_id: opts.message_thread_id, caption: opts.caption, parse_mode: opts.parse_mode })
+        : await sendVideo({ chat_id: opts.chat_id, video: one.bytes, filename: "inspo.mp4", message_thread_id: opts.message_thread_id, caption: opts.caption, parse_mode: opts.parse_mode, mime: one.mime });
+    return sent.ok && sent.result ? { ok: true, ids: [sent.result.message_id] } : { ok: false, error: sent.error ?? "no message id" };
+  }
+  const t = token();
+  if (!t) return { ok: false, error: "TELEGRAM_BOT_TOKEN not set" };
+  const form = new FormData();
+  form.append("chat_id", String(opts.chat_id));
+  if (opts.message_thread_id) form.append("message_thread_id", String(opts.message_thread_id));
+  form.append("disable_notification", "true");
+  const media = items.map((it, i) => {
+    const name = `m${i}`;
+    form.append(
+      name,
+      new Blob([it.bytes as BlobPart], { type: it.mime || (it.kind === "photo" ? "image/jpeg" : "video/mp4") }),
+      it.kind === "photo" ? `${name}.jpg` : `${name}.mp4`
+    );
+    return {
+      type: it.kind,
+      media: `attach://${name}`,
+      ...(it.kind === "video" ? { supports_streaming: true } : {}),
+      ...(i === 0 && opts.caption ? { caption: opts.caption, ...(opts.parse_mode ? { parse_mode: opts.parse_mode } : {}) } : {}),
+    };
+  });
+  form.append("media", JSON.stringify(media));
+  try {
+    const res = await fetch(`${API}/bot${t}/sendMediaGroup`, {
+      method: "POST",
+      body: form,
+      signal: AbortSignal.timeout(120_000),
+    });
+    const json = (await res.json()) as { ok: boolean; result?: { message_id: number }[]; description?: string };
+    if (!json.ok || !json.result?.length) return { ok: false, error: json.description ?? "unknown error" };
+    return { ok: true, ids: json.result.map((m) => m.message_id) };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : "network error" };
+  }
+}
+
 export async function sendMessage(opts: {
   chat_id: number | string;
   text: string;

@@ -13,6 +13,8 @@ import {
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { TrialBadge } from "@/components/ui/trial-badge";
+import { InspoGallery } from "@/components/shoot/inspo-gallery";
+import type { InspoItem } from "@/lib/inspo-media";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -91,6 +93,8 @@ interface RequestDetailProps {
   inspoVideoUrl?: string | null;
   /** A Trial-Maxxing job: the reel that went viral, shown beside its inspo. */
   viralVideoUrl?: string | null;
+  /** The inspo was a photo post or carousel: its pictures, in place of a reel. */
+  inspoPictures?: InspoItem[];
   trial?: { id: string; inspoLink: string | null } | null;
 }
 
@@ -100,6 +104,7 @@ export function RequestDetail({
   personaId,
   inspoVideoUrl = null,
   viralVideoUrl = null,
+  inspoPictures = [],
   trial = null,
 }: RequestDetailProps) {
   const router = useRouter();
@@ -295,6 +300,13 @@ export function RequestDetail({
           ) : (
             inspoVideoUrl ? (
               <PosterVideo url={inspoVideoUrl} label="Inspo reel" />
+            ) : inspoPictures.length ? (
+              <div>
+                <InspoGallery items={inspoPictures} className="h-64 max-h-64 sm:h-80 sm:max-h-80" />
+                <p className="mt-1 text-[10px] text-muted-foreground">
+                  Inspo post{inspoPictures.length > 1 ? ` · ${inspoPictures.length} pictures` : ""}
+                </p>
+              </div>
             ) : (
               <InspoSlot personaId={personaId} requestId={request.id} link={request.inspo_link} label="Inspo reel" />
             )

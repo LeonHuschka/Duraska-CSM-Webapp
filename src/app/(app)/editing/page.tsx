@@ -1,3 +1,4 @@
+import { isGalleryPath } from "@/lib/inspo-media";
 import { getActivePersonaId } from "@/lib/persona";
 import { createClient } from "@/lib/supabase/server";
 import { allRows } from "@/lib/supabase/all-rows";
@@ -121,8 +122,13 @@ export default async function EditingPage() {
         rawCount: counts.raw,
         fanslyCount: counts.fansly,
         editedCount: counts.edited,
-        previewVideo: inspoByReq[r.id] ? signedBy[inspoByReq[r.id]] ?? null : null,
-        previewImage: thumbByReq[r.id] ? signedBy[thumbByReq[r.id]] ?? null : null,
+        // A photo post's inspo is its first picture: no reel to play.
+        previewVideo: inspoByReq[r.id] && !isGalleryPath(inspoByReq[r.id]) ? signedBy[inspoByReq[r.id]] ?? null : null,
+        previewImage: thumbByReq[r.id]
+          ? signedBy[thumbByReq[r.id]] ?? null
+          : inspoByReq[r.id]?.endsWith(".jpg")
+            ? signedBy[inspoByReq[r.id]] ?? null
+            : null,
       };
     })
     // Only real edit jobs — skips empty/legacy requests that never got a

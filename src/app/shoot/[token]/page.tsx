@@ -7,6 +7,8 @@ import { cellName, loadTrial, metaOf, referenceVideos, roundBrief, winnersOf } f
 import { ShootUpload } from "@/components/shoot/shoot-upload";
 import { BriefPoints } from "@/components/trials/brief-points";
 import { ReferenceVideos } from "@/components/shoot/reference-videos";
+import { InspoGallery } from "@/components/shoot/inspo-gallery";
+import { isGalleryPath, signInspo } from "@/lib/inspo-media";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Upload takes", robots: { index: false, follow: false } };
@@ -29,13 +31,16 @@ export default async function ShootPage({ params }: { params: Promise<{ token: s
     .maybeSingle();
   if (!link) notFound();
 
-  const [{ data: video }, { data: job }] = await Promise.all([
-    link.video_path
+  const gallery = !!link.video_path && isGalleryPath(link.video_path);
+  const [{ data: video }, { data: job }, pictures] = await Promise.all([
+    link.video_path && !gallery
       ? db.storage.from("content-assets").createSignedUrl(link.video_path, 6 * 3600)
       : Promise.resolve({ data: null }),
     link.request_id
       ? db.from("content_requests").select("title").eq("id", link.request_id).maybeSingle()
       : Promise.resolve({ data: null }),
+    // A photo post or carousel: its pictures, to swipe through.
+    gallery ? signInspo(db, link.video_path, 6 * 3600) : Promise.resolve([]),
   ]);
   const { count } = link.request_id
     ? await db
@@ -67,9 +72,11 @@ export default async function ShootPage({ params }: { params: Promise<{ token: s
           preload="metadata"
           className="max-h-[55dvh] w-full rounded-xl bg-black object-contain"
         />
-      ) : null}
+      ) : (
+        <InspoGallery items={pictures} className="h-[55dvh] max-h-[55dvh]" />
+      )}
       <a href={link.url} target="_blank" rel="noreferrer" className="block truncate text-sm text-primary underline underline-offset-2">
-        {video?.signedUrl ? "Open the inspo on Instagram" : link.url}
+        {video?.signedUrl || pictures.length ? "Open the inspo on Instagram" : link.url}
       </a>
 
       <div className="rounded-xl border border-border/50 bg-card p-3">
