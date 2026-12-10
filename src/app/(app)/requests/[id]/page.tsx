@@ -43,6 +43,18 @@ export default async function RequestDetailPage({
     notFound();
   }
 
+  // TikTok is the team's to know: the model sees her job as any other.
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  const { data: membership } = await supabase
+    .from("persona_members")
+    .select("role")
+    .eq("persona_id", personaId)
+    .eq("user_id", user?.id ?? "")
+    .maybeSingle();
+  const staff = membership?.role !== "model";
+
   // Fetch all assets for this request (excluding soft-deleted)
   const { data: assets } = await supabase
     .from("content_assets")
@@ -111,6 +123,7 @@ export default async function RequestDetailPage({
       inspoVideoUrl={inspoVideoPath ? (urlByPath[inspoVideoPath] ?? null) : null}
       viralVideoUrl={viralVideoPath ? (urlByPath[viralVideoPath] ?? null) : null}
       inspoPictures={inspoPictures}
+      staff={staff}
       trial={trial ? { id: trial.id, inspoLink: trial.inspoLink } : null}
     />
   );

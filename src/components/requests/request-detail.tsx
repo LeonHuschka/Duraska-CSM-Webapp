@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { TrialBadge } from "@/components/ui/trial-badge";
+import { TikTokBadge } from "@/components/ui/tiktok-badge";
 import { InspoGallery } from "@/components/shoot/inspo-gallery";
 import type { InspoItem } from "@/lib/inspo-media";
 import { Button } from "@/components/ui/button";
@@ -95,6 +96,8 @@ interface RequestDetailProps {
   viralVideoUrl?: string | null;
   /** The inspo was a photo post or carousel: its pictures, in place of a reel. */
   inspoPictures?: InspoItem[];
+  /** Someone of the team, not the model: TikTok is shown and set. */
+  staff?: boolean;
   trial?: { id: string; inspoLink: string | null } | null;
 }
 
@@ -105,6 +108,7 @@ export function RequestDetail({
   inspoVideoUrl = null,
   viralVideoUrl = null,
   inspoPictures = [],
+  staff = false,
   trial = null,
 }: RequestDetailProps) {
   const router = useRouter();
@@ -118,6 +122,7 @@ export function RequestDetail({
   const [inspoLink, setInspoLink] = useState(request.inspo_link ?? "");
   const [isNsfw, setIsNsfw] = useState(request.is_nsfw);
   const [isTrial, setIsTrial] = useState(request.is_trial ?? false);
+  const [isTikTok, setIsTikTok] = useState(request.is_tiktok ?? false);
 
   // Videos without a picture get one made in the background.
   const thumbs = useThumbBackfill(assets);
@@ -137,6 +142,7 @@ export function RequestDetail({
           inspo_link: inspoLink || undefined,
           is_nsfw: isNsfw,
           is_trial: isTrial,
+          ...(staff ? { is_tiktok: isTikTok } : {}),
         });
         toast.success("Request updated");
         setEditOpen(false);
@@ -211,6 +217,7 @@ export function RequestDetail({
         <div className="min-w-0 flex-1 space-y-2">
           <div className="flex items-center gap-2.5">
             {request.is_trial && <TrialBadge size="lg" />}
+            {staff && request.is_tiktok && <TikTokBadge size="lg" />}
             <h1 className="text-2xl font-semibold tracking-tight">
               {request.title}
             </h1>
@@ -234,6 +241,11 @@ export function RequestDetail({
             {request.is_trial && (
               <Badge variant="outline" className="text-xs bg-cyan-400/15 text-cyan-300 border-cyan-400/40 font-bold uppercase tracking-wider">
                 Trial Reel — Post as Trial
+              </Badge>
+            )}
+            {staff && request.is_tiktok && (
+              <Badge variant="outline" className="text-xs bg-rose-500/15 text-rose-300 border-rose-500/40 font-bold uppercase tracking-wider">
+                TikTok
               </Badge>
             )}
             <Badge
@@ -497,6 +509,36 @@ export function RequestDetail({
                 />
               </button>
             </div>
+
+            {/* TikTok toggle — the team's only */}
+            {staff && (
+            <div className="flex items-center justify-between rounded-lg border border-border/50 px-3 py-2.5">
+              <div className="flex items-center gap-2">
+                <TikTokBadge size="md" />
+                <div>
+                  <Label className="text-sm">TikTok</Label>
+                  <p className="text-[11px] text-muted-foreground">
+                    For TikTok — the model is not told
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={isTikTok}
+                onClick={() => setIsTikTok((v) => !v)}
+                className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
+                  isTikTok ? "bg-rose-500" : "bg-muted-foreground/30"
+                }`}
+              >
+                <span
+                  className={`pointer-events-none block h-4 w-4 rounded-full bg-white shadow-sm transition-transform ${
+                    isTikTok ? "translate-x-[18px]" : "translate-x-0.5"
+                  }`}
+                />
+              </button>
+            </div>
+            )}
 
             {/* Trial Reel toggle */}
             <div className="flex items-center justify-between rounded-lg border border-border/50 px-3 py-2.5">

@@ -146,6 +146,7 @@ export async function updateRequestDetail(
     inspo_link?: string;
     is_nsfw?: boolean;
     is_trial?: boolean;
+    is_tiktok?: boolean;
   }
 ) {
   const supabase = await createClient();
@@ -166,6 +167,7 @@ export async function updateRequestDetail(
       inspo_link: data.inspo_link || null,
       is_nsfw: data.is_nsfw ?? false,
       ...(data.is_trial !== undefined ? { is_trial: data.is_trial } : {}),
+      ...(data.is_tiktok !== undefined ? { is_tiktok: data.is_tiktok } : {}),
       updated_at: now,
       ...(data.status === "shooted" ? { shooted_at: now } : {}),
     })

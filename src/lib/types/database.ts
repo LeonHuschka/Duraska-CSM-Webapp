@@ -166,6 +166,7 @@ export type Database = {
           content_type_id: string | null;
           is_nsfw: boolean;
           is_trial: boolean;
+          is_tiktok: boolean;
           is_warmup: boolean;
           status: string;
           priority: string;
@@ -191,6 +192,7 @@ export type Database = {
           content_type_id?: string | null;
           is_nsfw?: boolean;
           is_trial?: boolean;
+          is_tiktok?: boolean;
           is_warmup?: boolean;
           status?: string;
           priority?: string;
@@ -216,6 +218,7 @@ export type Database = {
           content_type_id?: string | null;
           is_nsfw?: boolean;
           is_trial?: boolean;
+          is_tiktok?: boolean;
           is_warmup?: boolean;
           status?: string;
           priority?: string;

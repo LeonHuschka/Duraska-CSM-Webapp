@@ -28,6 +28,7 @@ import {
 } from "@/components/ui/select";
 import type { ContentRequest, ContentType } from "@/lib/types/database";
 import { CreateRequestDialog } from "@/components/requests/create-request-dialog";
+import { TikTokBadge } from "@/components/ui/tiktok-badge";
 
 const EFFORT_STYLES: Record<string, string> = {
   easy: "bg-green-500/15 text-green-400 border-green-500/30",
@@ -167,7 +168,7 @@ export function ProduceView({
             Your content production overview
           </p>
         </div>
-        <CreateRequestDialog contentTypes={contentTypes} />
+        <CreateRequestDialog contentTypes={contentTypes} canTikTok={!isModel} />
       </div>
 
       {/* Stats — 1 col on mobile, 3 on sm+ */}
@@ -412,6 +413,7 @@ export function ProduceView({
               }`}
             >
               <p className="text-xs font-medium leading-snug line-clamp-2 group-hover:text-primary transition-colors">
+                {!isModel && request.is_tiktok && <TikTokBadge size="sm" className="mr-1 align-[-2px]" />}
                 {request.title}
               </p>
               <div className="mt-1.5 flex items-center gap-1.5">
@@ -451,6 +453,7 @@ export function ProduceView({
               >
                 <div className="flex items-start justify-between gap-2">
                   <h3 className="text-sm font-semibold leading-snug line-clamp-2">
+                    {!isModel && request.is_tiktok && <TikTokBadge size="sm" className="mr-1 align-[-2px]" />}
                     {request.title}
                   </h3>
                   {request.is_nsfw ? (

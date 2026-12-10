@@ -10,6 +10,7 @@ export interface EditJob {
   status: string;
   is_nsfw: boolean;
   is_trial: boolean;
+  is_tiktok: boolean;
   inspo_link: string | null;
   description: string | null;
   created_at: string;
@@ -41,7 +42,7 @@ export default async function EditingPage() {
   // never drops off the board once its cuts start going out.
   const { data: requests } = await supabase
     .from("content_requests")
-    .select("id, title, status, is_nsfw, is_trial, inspo_link, inspo_video_path, description, created_at, content_type_id")
+    .select("id, title, status, is_nsfw, is_trial, is_tiktok, inspo_link, inspo_video_path, description, created_at, content_type_id")
     .eq("persona_id", personaId)
     .in("status", ["shooted", "edited", "scheduled", "posted"])
     .order("created_at", { ascending: false })
@@ -115,6 +116,7 @@ export default async function EditingPage() {
         status: r.status === "scheduled" ? "edited" : r.status,
         is_nsfw: r.is_nsfw,
         is_trial: r.is_trial,
+        is_tiktok: r.is_tiktok ?? false,
         inspo_link: r.inspo_link,
         description: r.description,
         created_at: r.created_at,

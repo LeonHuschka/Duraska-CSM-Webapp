@@ -40,6 +40,7 @@ import {
 } from "@/app/(app)/requests/actions";
 import type { ContentType } from "@/lib/types/database";
 import { TrialBadge } from "@/components/ui/trial-badge";
+import { TikTokBadge } from "@/components/ui/tiktok-badge";
 
 interface FormValues {
   content_type_id: string;
@@ -48,14 +49,18 @@ interface FormValues {
   inspo_link: string;
   is_nsfw: boolean;
   is_trial: boolean;
+  is_tiktok: boolean;
 }
 
 interface CreateRequestDialogProps {
   contentTypes: ContentType[];
+  /** The TikTok switch: the team only, never the model. */
+  canTikTok?: boolean;
 }
 
 export function CreateRequestDialog({
   contentTypes: initialTypes,
+  canTikTok = false,
 }: CreateRequestDialogProps) {
   const [open, setOpen] = useState(false);
   const [types, setTypes] = useState(initialTypes);
@@ -94,6 +99,7 @@ export function CreateRequestDialog({
       inspo_link: "",
       is_nsfw: false,
       is_trial: false,
+      is_tiktok: false,
     },
   });
 
@@ -174,6 +180,7 @@ export function CreateRequestDialog({
         inspo_link: values.inspo_link || undefined,
         is_nsfw: values.is_nsfw,
         is_trial: values.is_trial,
+        is_tiktok: canTikTok && values.is_tiktok,
       });
       toast.success("Request created");
       reset();
@@ -443,6 +450,36 @@ export function CreateRequestDialog({
               />
             </button>
           </div>
+
+          {/* TikTok toggle — the team's only: she shoots it like any reel */}
+          {canTikTok && (
+          <div className="flex items-center justify-between rounded-lg border border-border/50 px-3 py-2.5">
+            <div className="flex items-center gap-2">
+              <TikTokBadge size="md" />
+              <div>
+                <Label className="text-sm">TikTok</Label>
+                <p className="text-[11px] text-muted-foreground">
+                  For TikTok — the model is not told
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={watch("is_tiktok")}
+              onClick={() => setValue("is_tiktok", !watch("is_tiktok"))}
+              className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
+                watch("is_tiktok") ? "bg-rose-500" : "bg-muted-foreground/30"
+              }`}
+            >
+              <span
+                className={`pointer-events-none block h-4 w-4 rounded-full bg-white shadow-sm transition-transform ${
+                  watch("is_tiktok") ? "translate-x-[18px]" : "translate-x-0.5"
+                }`}
+              />
+            </button>
+          </div>
+          )}
 
           <div className="grid grid-cols-2 gap-4">
             {/* Effort */}

@@ -25,6 +25,8 @@ export interface VaultAsset {
   request_title: string;
   is_nsfw: boolean;
   is_trial: boolean;
+  /** Meant for TikTok — set for the team only, always false for the model. */
+  is_tiktok: boolean;
   is_warmup: boolean;
   // posting info: platform → best status (used by the platform filter)
   platformStatus: Record<string, string>;
@@ -188,7 +190,7 @@ export default async function VaultPage({ searchParams }: { searchParams: { reel
   //    Explicit high limit to bypass the default 1000-row cap.
   const { data: requests } = await supabase
     .from("content_requests")
-    .select("id, title, is_nsfw, is_trial, is_warmup")
+    .select("id, title, is_nsfw, is_trial, is_tiktok, is_warmup")
     .eq("persona_id", personaId)
     .limit(5000);
 
@@ -220,7 +222,7 @@ export default async function VaultPage({ searchParams }: { searchParams: { reel
   const requestMap = Object.fromEntries(
     (requests ?? []).map((r) => [
       r.id,
-      { title: r.title, is_nsfw: r.is_nsfw, is_trial: r.is_trial, is_warmup: r.is_warmup },
+      { title: r.title, is_nsfw: r.is_nsfw, is_trial: r.is_trial, is_tiktok: r.is_tiktok, is_warmup: r.is_warmup },
     ])
   );
 
@@ -382,6 +384,8 @@ export default async function VaultPage({ searchParams }: { searchParams: { reel
           : req?.title ?? "Untitled",
         is_nsfw: req?.is_nsfw ?? false,
         is_trial: req?.is_trial ?? false,
+        // The model's vault looks as it always did: TikTok is the team's to know.
+        is_tiktok: viewer.role !== "model" && (req?.is_tiktok ?? false),
         is_warmup: req?.is_warmup ?? false,
         platformStatus: slotsByRequest[asset.request_id] ?? {},
         // This cut's own postings, plus any legacy job-level marking that

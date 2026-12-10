@@ -41,6 +41,7 @@ import {
 } from "@/lib/thumbnails";
 import { createClient } from "@/lib/supabase/client";
 import { TrialBadge } from "@/components/ui/trial-badge";
+import { TikTokBadge } from "@/components/ui/tiktok-badge";
 import {
   Select,
   SelectContent,
@@ -504,6 +505,7 @@ function VaultCard({
               {pending ? "…" : asset.is_nsfw ? "NSFW" : "SFW"}
             </button>
             {asset.is_trial && <TrialBadge size="sm" />}
+            {asset.is_tiktok && <TikTokBadge size="sm" />}
           </div>
           <span className="rounded-md bg-black/50 px-1.5 py-0.5 text-[9px] font-medium text-white/80 capitalize w-fit">
             {asset.stage}
@@ -929,6 +931,7 @@ function ReelStack({
                     {c.is_nsfw ? "NSFW" : "SFW"}
                   </span>
                   {c.is_trial && <TrialBadge size="sm" />}
+                  {c.is_tiktok && <TikTokBadge size="sm" />}
                 </div>
                 <span className="absolute right-2 top-2 flex items-center gap-1 rounded-full bg-white/90 px-2 py-1 text-[10px] font-bold text-black">
                   <Layers className="h-3 w-3" />

@@ -29,6 +29,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { TrialBadge } from "@/components/ui/trial-badge";
+import { TikTokBadge } from "@/components/ui/tiktok-badge";
 import { usePersona } from "@/hooks/use-persona";
 import { deleteEditJob } from "@/app/(app)/editing/actions";
 import type { EditJob } from "@/app/(app)/editing/page";
@@ -230,6 +231,7 @@ export function EditingView({ jobs }: { jobs: EditJob[] }) {
                 <div className="flex items-center gap-1.5">
                   <span className="truncate text-sm font-medium">{job.title}</span>
                   {job.is_trial && <TrialBadge size="sm" />}
+                  {job.is_tiktok && <TikTokBadge size="sm" />}
                   {!job.is_nsfw ? null : (
                     <span className="rounded bg-blue-500/15 px-1 text-[9px] font-bold text-blue-400">
                       NSFW
@@ -414,6 +416,7 @@ function JobCard({ job, canDelete, onDelete }: { job: EditJob; canDelete: boolea
         <div className="absolute inset-x-2 top-2 flex items-start justify-between gap-1">
           <div className="flex flex-wrap gap-1">
             {job.is_trial && <TrialBadge size="sm" />}
+            {job.is_tiktok && <TikTokBadge size="sm" />}
             {job.is_nsfw && (
               <span className="rounded-full bg-blue-500/80 px-1.5 py-0.5 text-[9px] font-bold text-white backdrop-blur">NSFW</span>
             )}
