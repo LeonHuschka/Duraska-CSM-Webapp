@@ -111,6 +111,17 @@ export async function POST(req: Request) {
       thread: msg?.message_thread_id ?? null,
       has_text: !!(msg?.text ?? msg?.caption),
       photos: msg?.photo?.length ?? 0,
+      // The shape of the message, never its words: enough to tell a /note
+      // on an inspo from a plain answer, and which links Telegram saw.
+      command: /^\/(\w+)/.exec((msg?.text ?? "").trim())?.[1] ?? null,
+      reply_to: msg?.reply_to_message?.message_id ?? null,
+      reply_to_bot: msg?.reply_to_message?.from?.is_bot ?? null,
+      urls: (msg?.entities ?? msg?.caption_entities ?? [])
+        .filter((e) => e.type === "url" || e.type === "text_link")
+        .map((e) => {
+          const raw = e.type === "text_link" ? e.url ?? "" : (msg?.text ?? msg?.caption ?? "").slice(e.offset, e.offset + e.length);
+          return raw.replace(/^(https?:\/\/)?([^/]+)(\/[^/?#]*)?.*$/i, "$2$3");
+        }),
     })
   );
 

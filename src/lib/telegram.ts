@@ -530,7 +530,7 @@ export async function getMe() {
 // ─── Instagram link handling ────────────────────────────────────────────
 
 const IG_URL_RE =
-  /https?:\/\/(?:www\.)?instagram\.com\/(?:reel|reels|p|tv)\/([A-Za-z0-9_-]+)/gi;
+  /https?:\/\/(?:www\.|m\.)?instagram\.com\/(?:(?!share\/)[A-Za-z0-9._]+\/)?(?:reel|reels|p|tv)\/([A-Za-z0-9_-]+)/gi;
 
 /** Extract every Instagram post/reel URL from a message. */
 export function extractInstagramLinks(text: string): string[] {
@@ -539,7 +539,9 @@ export function extractInstagramLinks(text: string): string[] {
   // downlevelIteration for regex iterators.
   const re = new RegExp(IG_URL_RE.source, "gi");
   let m: RegExpExecArray | null;
-  while ((m = re.exec(text)) !== null) out.push(m[0]);
+  // A link copied from a profile carries the username ("/name/reel/…");
+  // the post is the same without it, and that is the form everything keys on.
+  while ((m = re.exec(text)) !== null) out.push(m[0].replace(/instagram\.com\/[A-Za-z0-9._]+\/(reel|reels|p|tv)\//i, "instagram.com/$1/"));
   return Array.from(new Set(out));
 }
 
@@ -550,7 +552,7 @@ export function extractInstagramLinks(text: string): string[] {
  */
 export function instagramKey(url: string): string | null {
   const m = url.match(
-    /instagram\.com\/(?:reel|reels|p|tv)\/([A-Za-z0-9_-]+)/i
+    /instagram\.com\/(?:(?!share\/)[A-Za-z0-9._]+\/)?(?:reel|reels|p|tv)\/([A-Za-z0-9_-]+)/i
   );
   return m ? m[1] : null;
 }
