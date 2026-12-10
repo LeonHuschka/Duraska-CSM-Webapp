@@ -20,6 +20,7 @@ import { extractMetricsFromImage } from "@/lib/vision";
 import { findGrid, cutCell, type Cell } from "@/lib/grid";
 import { matchTiles } from "@/lib/match-tile";
 import { caption } from "@/lib/inspo-video";
+import { galleryPaths, isGalleryPath } from "@/lib/inspo-media";
 import { postShootList, refreshShootList, swapIntoShootList } from "@/lib/shoot-list";
 
 export const dynamic = "force-dynamic";
@@ -225,19 +226,21 @@ type NoteLink = { id: string; url: string; video_message_id: number | null; note
 
 async function handleNote(msg: TgMessage, text: string): Promise<boolean> {
   const target = msg.reply_to_message?.message_id;
-  if (!target) return true;
+  // In a forum topic a message that answers nothing still "replies" to the
+  // topic's first message — that is no inspo either.
+  if (!target || target === msg.message_thread_id) {
+    console.log("[telegram] /note without a reply to an inspo");
+    return true;
+  }
   const supabase = createAdminClient();
   const fromTemplate = templateLinkId(msg);
-  const { data: link } = fromTemplate
-    ? await supabase.from("content_links").select("id, url, video_message_id, note").eq("id", fromTemplate).maybeSingle()
-    : await supabase
-        .from("content_links")
-        .select("id, url, video_message_id, note")
-        .eq("chat_id", msg.chat.id)
-        .or(`message_id.eq.${target},video_message_id.eq.${target}`)
-        .limit(1)
-        .maybeSingle();
-  if (!link) return true;
+  const link = fromTemplate
+    ? (await supabase.from("content_links").select("id, url, video_message_id, note").eq("id", fromTemplate).maybeSingle()).data
+    : await linkForMessage(msg.chat.id, target);
+  if (!link) {
+    console.log("[telegram] /note: no inspo behind message", target);
+    return true;
+  }
   await deleteMessage({ chat_id: msg.chat.id, message_id: msg.message_id });
 
   const body = (msg.text ?? text).replace(/^\/note(@\w+)?/i, "").trim();
@@ -249,6 +252,37 @@ async function handleNote(msg: TgMessage, text: string): Promise<boolean> {
   await saveNote(msg.chat.id, link, note);
   if (fromTemplate) await deleteMessage({ chat_id: msg.chat.id, message_id: target });
   return true;
+}
+
+/**
+ * The inspo a message belongs to: its link message, the bot's video — or any
+ * picture of the bot's album. An album is one message per picture and only
+ * the first is stored, so a reply to the third has to be traced back to it.
+ */
+async function linkForMessage(chatId: number, messageId: number): Promise<NoteLink | null> {
+  const supabase = createAdminClient();
+  const { data: exact } = await supabase
+    .from("content_links")
+    .select("id, url, video_message_id, note")
+    .eq("chat_id", chatId)
+    .or(`message_id.eq.${messageId},video_message_id.eq.${messageId}`)
+    .limit(1)
+    .maybeSingle();
+  if (exact) return exact;
+  // An album holds at most ten, so its first is at most nine before.
+  const { data: before } = await supabase
+    .from("content_links")
+    .select("id, url, video_message_id, note, video_path")
+    .eq("chat_id", chatId)
+    .gte("video_message_id", messageId - 9)
+    .lt("video_message_id", messageId)
+    .order("video_message_id", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (!before?.video_path || before.video_message_id == null || !isGalleryPath(before.video_path)) return null;
+  const count = (await galleryPaths(supabase, before.video_path)).length;
+  if (messageId - Number(before.video_message_id) >= count) return null;
+  return { id: before.id, url: before.url, video_message_id: before.video_message_id, note: before.note };
 }
 
 /** A plain answer to the template: that text is the inspo's note. */
