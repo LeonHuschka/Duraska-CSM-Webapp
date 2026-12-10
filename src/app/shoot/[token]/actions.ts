@@ -1,5 +1,7 @@
 "use server";
 
+import { isTikTokUrl } from "@/lib/telegram";
+
 import { revalidatePath } from "next/cache";
 import { waitUntil } from "@vercel/functions";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -241,6 +243,8 @@ async function newJob(
       inspo_link: job.inspoLink,
       content_type_id: null,
       is_nsfw: !!job.nsfw,
+      // A TikTok inspo makes a TikTok job; nothing she sees says so.
+      is_tiktok: isTikTokUrl(job.inspoLink),
       status: job.status,
       shooted_at: job.status === "shooted" ? now : null,
       position: (top?.position ?? 0) + 1,

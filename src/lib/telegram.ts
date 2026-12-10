@@ -556,6 +556,57 @@ export function instagramKey(url: string): string | null {
 }
 
 /**
+ * TikTok links: a TikTok inspo makes a TikTok job. The share forms
+ * (vm.tiktok.com/…, vt.tiktok.com/…, tiktok.com/t/…) redirect to the
+ * video's own address, which carries its id.
+ */
+const TT_URL_RE = /https?:\/\/(?:(?:www|m|vm|vt)\.)?tiktok\.com\/[^\s<>"')]+/gi;
+
+export function isTikTokUrl(url: string | null | undefined): boolean {
+  return !!url && /^https?:\/\/(?:(?:www|m|vm|vt)\.)?tiktok\.com\//i.test(url.trim());
+}
+
+/** Every TikTok link in a message. */
+export function extractTikTokLinks(text: string): string[] {
+  const out: string[] = [];
+  const re = new RegExp(TT_URL_RE.source, "gi");
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(text)) !== null) out.push(m[0].replace(/[.,!?]+$/, ""));
+  return Array.from(new Set(out));
+}
+
+/** A TikTok post's key: "tt" and its id, or its share code while that is not known. */
+export function tiktokKey(url: string): string | null {
+  if (!isTikTokUrl(url)) return null;
+  const id = url.match(/\/(?:video|photo)\/(\d{8,})/i);
+  if (id) return `tt${id[1]}`;
+  const code = url.match(/^https?:\/\/(?:vm|vt)\.tiktok\.com\/([A-Za-z0-9]+)/i) ?? url.match(/tiktok\.com\/t\/([A-Za-z0-9]+)/i);
+  return code ? `tt-${code[1]}` : null;
+}
+
+/** The key a link is matched by: an Instagram shortcode, or a TikTok id. */
+export function linkKey(url: string): string | null {
+  return instagramKey(url) ?? tiktokKey(url);
+}
+
+/** A share link followed to the video's own address; as it was when that fails. */
+export async function resolveTikTokUrl(url: string): Promise<string> {
+  if (/\/(?:video|photo)\/\d{8,}/i.test(url)) return url.split("?")[0];
+  try {
+    const res = await fetch(url, {
+      redirect: "manual",
+      signal: AbortSignal.timeout(8000),
+      headers: { "user-agent": BROWSER_UA },
+    });
+    const to = res.headers.get("location");
+    if (to && /\/(?:video|photo)\/\d{8,}/i.test(to)) return new URL(to, url).toString().split("?")[0];
+  } catch {
+    // keep the share link
+  }
+  return url;
+}
+
+/**
  * Is this reel still on Instagram?
  *
  * A browser user-agent gets a datacenter IP nothing but the login wall —
@@ -633,6 +684,8 @@ async function probe(
 export async function checkInstagramAlive(
   url: string
 ): Promise<{ alive: boolean | null; reason: string }> {
+  // TikTok is not checked: a 404 here would read as "gone".
+  if (isTikTokUrl(url)) return { alive: null, reason: "tiktok — not checked" };
   const code = instagramKey(url);
   if (!code) return { alive: null, reason: "no shortcode in url" };
 

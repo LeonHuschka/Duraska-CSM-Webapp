@@ -1,6 +1,6 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { instagramKey, setMessageReaction, REACTION } from "@/lib/telegram";
+import { isTikTokUrl, linkKey, setMessageReaction, REACTION } from "@/lib/telegram";
 import { refreshShootList } from "@/lib/shoot-list";
 
 /**
@@ -24,7 +24,7 @@ export async function linkInspoToRequest(opts: {
     if (!key && !opts.linkId) return;
     const q = supabase
       .from("content_links")
-      .select("id, chat_id, message_id, status, url_key")
+      .select("id, chat_id, message_id, status, url_key, url")
       .eq("persona_id", opts.personaId)
       .in("status", ["open", "shot"]);
     const { data: link } = await (opts.linkId
@@ -32,6 +32,11 @@ export async function linkInspoToRequest(opts: {
       : q.eq("url_key", key!).order("posted_at", { ascending: true }).limit(1)
     ).maybeSingle();
     if (!link) return;
+
+    // A TikTok inspo makes a TikTok job — for the team to know, not her.
+    if (isTikTokUrl(link.url)) {
+      await supabase.from("content_requests").update({ is_tiktok: true }).eq("id", opts.requestId);
+    }
 
     // The same reel posted more than once is shot once: every open
     // posting of it goes along, or the others stay in the backlog for ever.
@@ -66,7 +71,7 @@ export async function linkInspoToRequest(opts: {
  * the shortcode of the link posted in that message.
  */
 async function inspoKey(db: ReturnType<typeof createAdminClient>, url: string): Promise<string | null> {
-  const key = instagramKey(url);
+  const key = linkKey(url);
   if (key) return key;
   const m = url.match(/t\.me\/c\/(\d+)\/(?:\d+\/)?(\d+)/);
   if (!m) return null;

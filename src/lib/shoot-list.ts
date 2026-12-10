@@ -4,7 +4,7 @@ import { berlinDay } from "@/lib/berlin-day";
 import {
   deleteMessage,
   editMessageText,
-  instagramKey,
+  linkKey,
   messageExists,
   messageLink,
   pinChatMessage,
@@ -100,7 +100,7 @@ async function takenKeys(db: Db, personaId: string): Promise<Set<string>> {
   ]);
   const taken = new Set<string>((done ?? []).map((l) => l.url_key));
   for (const j of jobs ?? []) {
-    const k = j.inspo_link ? instagramKey(j.inspo_link) : null;
+    const k = j.inspo_link ? linkKey(j.inspo_link) : null;
     if (k) taken.add(k);
   }
   return taken;

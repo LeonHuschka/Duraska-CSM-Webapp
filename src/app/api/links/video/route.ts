@@ -3,7 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getActivePersonaId } from "@/lib/persona";
 import { fetchInspoVideo, pendingVideoLinks } from "@/lib/inspo-video";
-import { instagramKey } from "@/lib/telegram";
+import { linkKey } from "@/lib/telegram";
 
 /**
  * Fetch the reel behind an inspo link and post it into the topic.
@@ -80,7 +80,7 @@ async function run(url: URL, personaId: string | undefined) {
   }
   const one = url.searchParams.get("link");
   const byUrl = url.searchParams.get("url");
-  const key = byUrl ? instagramKey(byUrl) : null;
+  const key = byUrl ? linkKey(byUrl) : null;
   const ids = one
     ? [one]
     : key

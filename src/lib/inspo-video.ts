@@ -2,7 +2,7 @@ import "server-only";
 import { layoutNote } from "@/lib/note-layout";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/types/database";
-import { deleteMessage, instagramKey, REACTION, sendMediaGroup, sendVideo, setMessageReaction } from "@/lib/telegram";
+import { deleteMessage, instagramKey, isTikTokUrl, linkKey, REACTION, sendMediaGroup, sendVideo, setMessageReaction } from "@/lib/telegram";
 import { galleryPaths, isGalleryPath } from "@/lib/inspo-media";
 import { apifyError, apifyRunSync } from "@/lib/apify";
 
@@ -173,7 +173,7 @@ export async function fetchRequestInspo(
     .maybeSingle();
   if (!r?.inspo_link) return { ok: false, note: "no inspo link" };
   if (r.inspo_video_path) return { ok: true, note: "already had its video" };
-  const key = instagramKey(r.inspo_link);
+  const key = linkKey(r.inspo_link);
   if (key) {
     const { data: copy } = await supabase
       .from("content_links")
@@ -291,6 +291,11 @@ export async function retryableVideoLinks(supabase: Db, personaId: string, limit
 export function caption(url: string, note: string | null): string {
   const esc = (t: string) =>
     t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  // A TikTok goes in as just the video: the model is not to see that it
+  // is one, so no link — only the notes.
+  if (isTikTokUrl(url)) {
+    return note?.trim() ? notesBlock(note.trim(), 0).replace(/^\n/, "") : `📝 <b>Notes:</b> —`;
+  }
   return [
     `🔗 <b>Link:</b> ${esc(url)}`,
     // The note starts on its own line under the label.
@@ -426,6 +431,7 @@ export async function resolveMedia(
   postUrl: string
 ): Promise<{ ok: true; items: Media[] } | { ok: false; note: string }> {
   if (!process.env.APIFY_TOKEN && !process.env.APIFY_TOKEN_2) return { ok: false, note: "APIFY_TOKEN not set" };
+  if (isTikTokUrl(postUrl)) return resolveTikTok(postUrl);
   const res = await apifyRunSync(ACTOR, { postUrls: [postUrl] }, {
     query: { timeout: ACTOR_TIMEOUT_S },
     signal: AbortSignal.timeout((ACTOR_TIMEOUT_S + 15) * 1000),
@@ -443,6 +449,40 @@ export async function resolveMedia(
   const items = pieces.map(mediaOf).filter((m): m is Media => !!m);
   if (!items.length) return { ok: false, note: "nothing to fetch in the answer" };
   return { ok: true, items };
+}
+
+/**
+ * A TikTok through an actor that downloads it into Apify's own store
+ * (about 0.4 cent a video); the answer's mediaUrls are those copies, the
+ * video, or a photo post's pictures.
+ */
+const TT_ACTOR = "clockworks~tiktok-video-scraper";
+
+async function resolveTikTok(postUrl: string): Promise<{ ok: true; items: Media[] } | { ok: false; note: string }> {
+  const res = await apifyRunSync(
+    TT_ACTOR,
+    {
+      postURLs: [postUrl],
+      shouldDownloadVideos: true,
+      shouldDownloadSlideshowImages: true,
+      shouldDownloadCovers: false,
+      shouldDownloadSubtitles: false,
+    },
+    { query: { timeout: ACTOR_TIMEOUT_S }, signal: AbortSignal.timeout((ACTOR_TIMEOUT_S + 15) * 1000) }
+  ).catch(() => null);
+  if (!res) return { ok: false, note: "resolver unreachable" };
+  if (!res.ok) return { ok: false, note: `resolver answered ${await apifyError(res)}` };
+  const list = (await res.json().catch(() => null)) as Record<string, unknown>[] | null;
+  if (!Array.isArray(list)) return { ok: false, note: `resolver answered ${res.status}` };
+  const item = list[0];
+  if (!item) return { ok: false, note: "post not readable — gone or private" };
+  if (item.error || item.errorCode) return { ok: false, note: `post not readable — ${String(item.error ?? item.errorCode).slice(0, 80)}` };
+  const urls = (Array.isArray(item.mediaUrls) ? item.mediaUrls : []).filter((u): u is string => typeof u === "string" && !!u);
+  if (!urls.length) return { ok: false, note: "no video in the answer" };
+  const slideshow = item.isSlideshow === true;
+  const items = urls.map((url) => ({ url, video: slideshow ? /\.mp4(\?|$)/i.test(url) : true }));
+  // A video post: the video alone.
+  return { ok: true, items: slideshow ? items : items.slice(0, 1) };
 }
 
 /** A reel's video, for where only a video will do (a trial's original). */

@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { RequestDetail } from "@/components/requests/request-detail";
 import type { ContentRequest, ContentAsset } from "@/lib/types/database";
-import { instagramKey } from "@/lib/telegram";
+import { linkKey } from "@/lib/telegram";
 
 export type AssetWithUrl = ContentAsset & {
   signedUrl: string;
@@ -68,7 +68,7 @@ export default async function RequestDetailPage({
   // The inspo reel, if the bot kept a copy when its link was posted. Found
   // through the link tied to this job, or failing that by the post itself,
   // so a job created by hand with the same link still gets its picture.
-  const inspoKey = request.inspo_link ? instagramKey(request.inspo_link) : null;
+  const inspoKey = request.inspo_link ? linkKey(request.inspo_link) : null;
   const { data: inspoLinks } = await supabase
     .from("content_links")
     .select("request_id, url_key, video_path")
@@ -163,7 +163,7 @@ async function trialVideos(
     viral ??= cut?.file_path ?? null;
     if (!original && src) {
       original = src.inspo_video_path;
-      const key = src.inspo_link ? instagramKey(src.inspo_link) : null;
+      const key = src.inspo_link ? linkKey(src.inspo_link) : null;
       if (!original && key) {
         const { data: copy } = await supabase
           .from("content_links")

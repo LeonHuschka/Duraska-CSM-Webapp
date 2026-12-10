@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { readShootToken } from "@/lib/shoot-token";
 import { notePlain } from "@/lib/shoot-list";
+import { isTikTokUrl } from "@/lib/telegram";
 import { cellName, loadTrial, metaOf, referenceVideos, roundBrief, winnersOf } from "@/lib/trials";
 import { ShootUpload } from "@/components/shoot/shoot-upload";
 import { BriefPoints } from "@/components/trials/brief-points";
@@ -75,9 +76,12 @@ export default async function ShootPage({ params }: { params: Promise<{ token: s
       ) : (
         <InspoGallery items={pictures} className="h-[55dvh] max-h-[55dvh]" />
       )}
-      <a href={link.url} target="_blank" rel="noreferrer" className="block truncate text-sm text-primary underline underline-offset-2">
-        {video?.signedUrl || pictures.length ? "Open the inspo on Instagram" : link.url}
-      </a>
+      {/* A TikTok shows as just its video: she is not told it is one. */}
+      {!isTikTokUrl(link.url) && (
+        <a href={link.url} target="_blank" rel="noreferrer" className="block truncate text-sm text-primary underline underline-offset-2">
+          {video?.signedUrl || pictures.length ? "Open the inspo on Instagram" : link.url}
+        </a>
+      )}
 
       <div className="rounded-xl border border-border/50 bg-card p-3">
         <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Notes</p>

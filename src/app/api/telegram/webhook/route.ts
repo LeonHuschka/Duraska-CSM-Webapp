@@ -3,7 +3,9 @@ import { waitUntil } from "@vercel/functions";
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
   extractInstagramLinks,
-  instagramKey,
+  extractTikTokLinks,
+  linkKey,
+  resolveTikTokUrl,
   sendMessage,
   downloadFile,
   setMessageReaction,
@@ -466,9 +468,15 @@ async function handleMessage(req: Request, msg: TgMessage) {
     return;
   }
 
-  const links = extractInstagramLinks(text);
+  // Instagram reels and posts, and TikToks: a TikTok link makes a TikTok
+  // job, though the model is never shown that it is one.
+  const tiktoks = extractTikTokLinks(text);
+  const links = [
+    ...extractInstagramLinks(text),
+    ...(tiktoks.length ? await Promise.all(tiktoks.map(resolveTikTokUrl)) : []),
+  ];
   if (links.length === 0) {
-    console.log("[telegram] no instagram link in message");
+    console.log("[telegram] no instagram or tiktok link in message");
     return;
   }
 
@@ -513,7 +521,7 @@ async function handleMessage(req: Request, msg: TgMessage) {
     msg.from?.username ?? msg.from?.first_name ?? null;
 
   for (const url of links) {
-    const key = instagramKey(url);
+    const key = linkKey(url);
     if (!key) continue;
     const row = {
       persona_id: config.persona_id,
