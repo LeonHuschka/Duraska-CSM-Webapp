@@ -319,7 +319,11 @@ function Gallery({ pictures }: { pictures: string[] }) {
             loading="lazy"
             draggable={false}
             style={{
+              // A picture's own size wins over a flex share; the width says it outright.
               flex: "0 0 27%",
+              width: "27%",
+              minWidth: 0,
+              height: "auto",
               aspectRatio: "1 / 1",
               objectFit: "cover",
               borderRadius: 18,
