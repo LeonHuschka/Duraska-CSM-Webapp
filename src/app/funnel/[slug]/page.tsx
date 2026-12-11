@@ -53,6 +53,7 @@ export default async function GatePage({ params }: { params: Promise<{ slug: str
       fade={page.fade_height ?? 55}
       coverPos={page.cover_pos ?? 50}
       igAvatar={avatar ? `${pictureUrl(base, "ig", avatar)}&s=${encodeURIComponent(page.link)}` : null}
+      tiktok={page.tiktok_url}
       telegram={page.telegram_url ? { base, slug: page.link } : null}
       gallery={gallery.map((n) => galleryUrl(base, n))}
     >

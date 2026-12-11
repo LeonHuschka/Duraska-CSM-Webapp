@@ -67,7 +67,8 @@ export default async function OpenPage({
         fade={page.fade_height ?? 55}
         coverPos={page.cover_pos ?? 50}
         igAvatar={avatar ? `${pictureUrl(base, "ig", avatar)}&s=${encodeURIComponent(page.link)}` : null}
-        telegram={page.telegram_url ? { base, slug: page.link } : null}
+        tiktok={page.tiktok_url}
+      telegram={page.telegram_url ? { base, slug: page.link } : null}
         gallery={gallery}
       >
         <GateClient
@@ -104,6 +105,7 @@ export default async function OpenPage({
       coverPos={page.open_cover_pos ?? 50}
       coverHeight={page.open_cover_height || 100}
       nameOffset={page.open_name_offset ?? 0}
+      tiktok={page.tiktok_url}
       telegram={page.telegram_url ? { href: page.telegram_url } : null}
       gallery={gallery}
       galleryPlaceholders

@@ -119,6 +119,7 @@ export function LinkEditor({
     instagram_url: page?.instagram_url ?? "",
     show_followers: page?.show_followers ?? true,
     telegram_url: page?.telegram_url ?? "",
+    tiktok_url: page?.tiktok_url ?? "",
     telegram_label: page?.telegram_label ?? "dm me a 🫦",
     telegram_button: page?.telegram_button ?? true,
   });
@@ -369,6 +370,13 @@ export function LinkEditor({
                 onChange={(v) => set("telegram_url", v)}
                 placeholder="https://t.me/…"
                 hint="Icon beside Instagram on both pages, and a button on page 2. On page 1 the address is only handed out on the tap."
+              />
+              <Field
+                label="TikTok"
+                value={f.tiktok_url}
+                onChange={(v) => set("tiktok_url", v)}
+                placeholder="@name or https://tiktok.com/@…"
+                hint="Icon beside Instagram and Telegram on both pages. Empty hides it."
               />
               <Field label="Text line (page 1)" value={f.bio_line} onChange={(v) => set("bio_line", v)} hint="Under the visitors line." />
               <Field
@@ -665,6 +673,7 @@ export function LinkEditor({
                   iconSize={f.icon_size}
                   fade={f.fade_height}
                   telegram={f.telegram_url ? { href: "#" } : null}
+                  tiktok={f.tiktok_url ? "#" : null}
                   gallery={shots.map((x) => x.url)}
                   preview
                 >
@@ -686,6 +695,7 @@ export function LinkEditor({
                   iconSize={f.icon_size}
                   fade={f.fade_height}
                   telegram={f.telegram_url ? { href: "#" } : null}
+                  tiktok={f.tiktok_url ? "#" : null}
                   gallery={shots.map((x) => x.url)}
                   galleryPlaceholders
                   after={f.telegram_url && f.telegram_button ? <TelegramButton href="#" label={f.telegram_label || "Message"} preview /> : null}

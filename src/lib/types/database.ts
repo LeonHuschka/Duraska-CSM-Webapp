@@ -1074,6 +1074,7 @@ export type Database = {
           show_followers: boolean;
           button_image_path: string | null;
           telegram_url: string | null;
+          tiktok_url: string | null;
           telegram_label: string;
           telegram_button: boolean;
           open_cover_path: string | null;
@@ -1123,6 +1124,7 @@ export type Database = {
           show_followers?: boolean;
           button_image_path?: string | null;
           telegram_url?: string | null;
+          tiktok_url?: string | null;
           telegram_label?: string;
           telegram_button?: boolean;
           open_cover_path?: string | null;
@@ -1172,6 +1174,7 @@ export type Database = {
           show_followers?: boolean;
           button_image_path?: string | null;
           telegram_url?: string | null;
+          tiktok_url?: string | null;
           telegram_label?: string;
           telegram_button?: boolean;
           open_cover_path?: string | null;
