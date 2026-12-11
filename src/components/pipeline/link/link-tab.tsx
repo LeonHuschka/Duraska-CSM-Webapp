@@ -46,15 +46,17 @@ export async function LinkTab({ personaId, period, canEdit }: { personaId: strin
   // Every address the page has, with what it did — a link nobody has
   // visited for two days while others are busy is the one to look at.
   const addresses = [
-    { slug: page.slug, label: "main", enabled: true },
-    ...(siblings ?? []).map((l) => ({ slug: l.slug, label: l.label || "—", enabled: l.enabled })),
+    // The page's own address is the bare domain: /<its slug> and any path it
+    // does not know land there too.
+    { slug: page.slug, label: "main", enabled: true, main: true },
+    ...(siblings ?? []).map((l) => ({ slug: l.slug, label: l.label || "—", enabled: l.enabled, main: false })),
   ].map((a) => {
     const s = d.links.find((l) => l.slug === a.slug);
     const lastMs = s?.last ? new Date(s.last).getTime() : null;
     const quietDays = lastMs ? Math.floor((Date.now() - lastMs) / 86_400_000) : null;
     return { ...a, views: s?.views ?? 0, opened: s?.opened ?? 0, clicks: s?.clicks ?? 0, last: s?.last ?? null, quietDays };
   });
-  const url = `https://${page.domain}/${page.slug}`;
+  const url = `https://${page.domain}`;
   const top = Object.entries(d.countries)
     .sort((a, b) => b[1].views - a[1].views)
     .slice(0, 10);
@@ -125,8 +127,9 @@ export async function LinkTab({ personaId, period, canEdit }: { personaId: strin
             {addresses.map((a) => (
               <tr key={a.slug} className={a.enabled ? "" : "opacity-50"}>
                 <td className="py-2">
-                  <a href={`https://${page.domain}/${a.slug}`} target="_blank" rel="noreferrer" className="font-mono text-primary">
-                    {page.domain}/{a.slug}
+                  <a href={`https://${page.domain}${a.main ? "" : `/${a.slug}`}`} target="_blank" rel="noreferrer" className="font-mono text-primary">
+                    {page.domain}
+                    {a.main ? "" : `/${a.slug}`}
                   </a>
                 </td>
                 <td className="py-2 text-muted-foreground">{a.label}</td>

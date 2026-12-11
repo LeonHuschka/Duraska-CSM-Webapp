@@ -180,8 +180,10 @@ async function findPageOnce(host: string, slug: string | null): Promise<LivePage
     .limit(1)
     .maybeSingle();
   if (!page) return null;
-  const link = await linkSlug(page, slug);
-  return link ? { ...page, link } : null;
+  // An address the page does not know — an old bio link, a typo — still
+  // shows the page, counted as its own, rather than a dead end.
+  const link = (await linkSlug(page, slug)) ?? page.slug;
+  return { ...page, link };
 }
 
 /** The slug if it is one of the page's addresses, else null; none given means the page's own. */
