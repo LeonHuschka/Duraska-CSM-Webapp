@@ -12,7 +12,6 @@ import {
   addFunnelLink,
   removeFunnelLink,
   removeGalleryPicture,
-  keepGateCard,
   saveFunnelPage,
   setFunnelCover,
   type FunnelForm,
@@ -55,7 +54,6 @@ export function LinkEditor({
   followers,
   links,
   gallery,
-  gateCard,
 }: {
   personaId: string;
   personaName: string;
@@ -65,8 +63,6 @@ export function LinkEditor({
   links: SiblingLink[];
   /** The gallery's pictures, oldest first, signed to show here. */
   gallery: { name: string; url: string }[];
-  /** Page 1's card picture, signed to show here; none falls back to the header. */
-  gateCard: string | null;
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -78,8 +74,6 @@ export function LinkEditor({
   const [pics, setPics] = useState<Pictures>(pictures);
   const [shots, setShots] = useState(gallery);
   const [shotsBusy, setShotsBusy] = useState(false);
-  const [card, setCard] = useState(gateCard);
-  const [cardBusy, setCardBusy] = useState(false);
   const [f, setF] = useState<FunnelForm>({
     domain: page?.domain ?? "",
     slug: page?.slug ?? "ig",
@@ -130,29 +124,8 @@ export function LinkEditor({
   // Fresh signed addresses after a save or upload, without losing the form.
   useEffect(() => setPics(pictures), [pictures]);
   useEffect(() => setShots(gallery), [gallery]);
-  useEffect(() => setCard(gateCard), [gateCard]);
 
-  async function uploadCard(file: File) {
-    setCard(URL.createObjectURL(file));
-    setCardBusy(true);
-    try {
-      const ext = (file.name.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "") || "jpg";
-      const name = `${Date.now()}.${ext}`;
-      const { error } = await createClient()
-        .storage.from("content-assets")
-        .upload(`personas/${personaId}/funnel/gate/${name}`, file, { contentType: file.type || "image/jpeg" });
-      if (error) throw new Error(error.message);
-      const res = await keepGateCard(name);
-      if (res.error) throw new Error(res.error);
-      toast.success("Card picture is live");
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Upload failed");
-      setCard(gateCard);
-    } finally {
-      setCardBusy(false);
-      router.refresh();
-    }
-  }
+
 
   async function addShots(files: File[]) {
     const room = GALLERY_MAX - shots.length;
@@ -426,16 +399,6 @@ export function LinkEditor({
               hint="Square. Keep it safe for work."
               empty="no picture"
             />
-            <Picture
-              label="Card picture"
-              url={card}
-              busy={cardBusy}
-              disabled={!page}
-              onFile={uploadCard}
-              hint="The picture card that is page 1's button, landscape. Instagram sees it: keep it safe for work. Without one, the header picture is used."
-              empty="uses the header"
-              wide
-            />
             <Slider
               label="Picture position"
               min={0}
@@ -677,7 +640,7 @@ export function LinkEditor({
                   gallery={shots.map((x) => x.url)}
                   preview
                 >
-                  <GateClient base={base} slug={f.slug || "ig"} copy={gateCopy(lang)} breakout={f.breakout} image={card ?? pics.cover} preview />
+                  <GateClient base={base} slug={f.slug || "ig"} copy={gateCopy(lang)} breakout={f.breakout} preview />
                 </FunnelShell>
               ) : (
                 <FunnelShell

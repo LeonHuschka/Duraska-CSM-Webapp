@@ -217,12 +217,34 @@ export function FunnelShell({
                   style={{
                     width: iconSize,
                     height: iconSize,
+                    borderRadius: 999,
                     display: "inline-flex",
                     alignItems: "center",
                     justifyContent: "center",
+                    boxSizing: "border-box",
+                    padding: igAvatar ? 2 : 0,
+                    background: "linear-gradient(45deg,#f9ce34,#ee2a7b,#6228d7)",
                   }}
                 >
-                  <InstagramMark size={Math.round(iconSize * 0.86)} />
+                  {igAvatar ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={igAvatar}
+                      alt=""
+                      style={{
+                        width: "100%",
+                        height: "100%",
+                        borderRadius: 999,
+                        border: "2px solid #000",
+                        boxSizing: "border-box",
+                        objectFit: "cover",
+                        display: "block",
+                        background: "#222",
+                      }}
+                    />
+                  ) : (
+                    <InstagramGlyph />
+                  )}
                 </a>
                 )}
                 {tiktok && (
@@ -360,13 +382,12 @@ function TikTokMark({ size }: { size: number }) {
   );
 }
 
-/** Instagram's mark in solid white, as the big link pages draw their icons. */
-function InstagramMark({ size }: { size: number }) {
+function InstagramGlyph() {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
-      <rect x="1.5" y="1.5" width="21" height="21" rx="6" fill="#fff" />
-      <circle cx="12" cy="12" r="4.6" fill="#000" />
-      <circle cx="17.7" cy="6.3" r="1.35" fill="#000" />
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="2" y="2" width="20" height="20" rx="5" />
+      <circle cx="12" cy="12" r="4" />
+      <circle cx="17.5" cy="6.5" r="1" fill="#fff" stroke="none" />
     </svg>
   );
 }

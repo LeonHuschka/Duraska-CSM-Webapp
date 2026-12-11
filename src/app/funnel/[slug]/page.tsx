@@ -3,7 +3,7 @@ import { waitUntil } from "@vercel/functions";
 import { notFound } from "next/navigation";
 import { findPage, igAvatarPath, logEvent, readVisitor } from "@/lib/funnel";
 import { pictureUrl } from "@/lib/funnel-pictures";
-import { galleryNames, galleryUrl, gateCardName, gateCardUrl } from "@/lib/funnel-gallery";
+import { galleryNames, galleryUrl } from "@/lib/funnel-gallery";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { gateCopy, gateLang } from "@/lib/funnel-i18n";
 import { FunnelShell } from "./shell";
@@ -37,7 +37,7 @@ export default async function GatePage({ params }: { params: Promise<{ slug: str
   // The same circle as page 2: the linked account's picture in a story ring.
   const avatar = page.instagram_url ? await igAvatarPath(page) : null;
   const db = createAdminClient();
-  const [card, gallery] = await Promise.all([gateCardName(db, page.persona_id), galleryNames(db, page.persona_id)]);
+  const gallery = await galleryNames(db, page.persona_id);
   const coverSrc = page.cover_path ? pictureUrl(base, "cover", page.cover_path) : null;
 
   return (
@@ -62,7 +62,6 @@ export default async function GatePage({ params }: { params: Promise<{ slug: str
         slug={page.link}
         copy={gateCopy(h.get("accept-language"))}
         breakout={page.breakout}
-        image={card ? gateCardUrl(base, card) : coverSrc}
       />
     </FunnelShell>
   );

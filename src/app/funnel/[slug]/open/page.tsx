@@ -3,7 +3,7 @@ import { waitUntil } from "@vercel/functions";
 import { notFound } from "next/navigation";
 import { checkKey, checkPass, findPage, igAvatarPath, logEvent, readCookie, readVisitor } from "@/lib/funnel";
 import { pictureUrl } from "@/lib/funnel-pictures";
-import { galleryNames, galleryUrl, gateCardName, gateCardUrl } from "@/lib/funnel-gallery";
+import { galleryNames, galleryUrl } from "@/lib/funnel-gallery";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { gateCopy, gateLang } from "@/lib/funnel-i18n";
 import { FunnelShell } from "../shell";
@@ -51,7 +51,7 @@ export default async function OpenPage({
 
   const avatar = page.instagram_url ? await igAvatarPath(page) : null;
   const db = createAdminClient();
-  const [card, galleryFiles] = await Promise.all([gateCardName(db, page.persona_id), galleryNames(db, page.persona_id)]);
+  const galleryFiles = await galleryNames(db, page.persona_id);
   const gallery = galleryFiles.map((n) => galleryUrl(base, n));
   if (!admitted) {
     return (
@@ -76,7 +76,6 @@ export default async function OpenPage({
           slug={page.link}
           copy={gateCopy(h.get("accept-language"))}
           breakout={page.breakout}
-          image={card ? gateCardUrl(base, card) : page.cover_path ? pictureUrl(base, "cover", page.cover_path) : null}
         />
       </FunnelShell>
     );
