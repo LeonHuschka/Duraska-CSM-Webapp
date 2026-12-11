@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { Badge } from "./badge";
 
 /**
@@ -37,14 +37,16 @@ function useScrolled(onChange: (share: number) => void, off: boolean) {
 export function CoverDim({ preview = false }: { preview?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   useScrolled((share) => {
-    if (ref.current) ref.current.style.opacity = String(Math.min(0.85, share * 1.4));
+    // From the first pixel: a short scroll already puts the picture in shadow.
+    if (ref.current) ref.current.style.opacity = String(Math.min(0.75, share * 2.2));
   }, preview);
   return <div ref={ref} aria-hidden="true" style={{ position: "absolute", inset: 0, background: "#000", opacity: 0, pointerEvents: "none" }} />;
 }
 
 /**
- * The bar that slides in at the top once the name has scrolled away: her
- * picture, her name and the tick, as on the big link pages.
+ * The bar at the top that fades in as the page scrolls: her picture, her
+ * name and the tick, as on the big link pages. It comes in with the first
+ * bit of scrolling, faint at first, so even a short page shows it.
  */
 export function ScrollBar({
   name,
@@ -57,12 +59,19 @@ export function ScrollBar({
   avatar: string | null;
   preview?: boolean;
 }) {
-  const [shown, setShown] = useState(false);
-  useScrolled((share) => setShown(share > 0.72), preview);
+  const ref = useRef<HTMLDivElement>(null);
+  useScrolled((share) => {
+    const el = ref.current;
+    if (!el) return;
+    const o = Math.min(1, Math.max(0, (share - 0.04) / 0.36));
+    el.style.opacity = String(o);
+    el.style.pointerEvents = o > 0.5 ? "auto" : "none";
+  }, preview);
   if (preview) return null;
   return (
     <div
-      aria-hidden={!shown}
+      ref={ref}
+      aria-hidden="true"
       style={{
         position: "fixed",
         top: 0,
@@ -70,10 +79,9 @@ export function ScrollBar({
         width: "100%",
         maxWidth: 480,
         zIndex: 20,
-        transform: `translate(-50%, ${shown ? 0 : -100}%)`,
-        opacity: shown ? 1 : 0,
-        transition: "transform .25s ease, opacity .25s ease",
-        background: "rgba(0,0,0,.82)",
+        transform: "translateX(-50%)",
+        opacity: 0,
+        background: "rgba(0,0,0,.6)",
         backdropFilter: "blur(14px)",
         WebkitBackdropFilter: "blur(14px)",
         borderBottom: "1px solid rgba(255,255,255,.06)",
@@ -81,7 +89,7 @@ export function ScrollBar({
         display: "flex",
         alignItems: "center",
         gap: 10,
-        pointerEvents: shown ? "auto" : "none",
+        pointerEvents: "none",
       }}
     >
       {avatar && (
