@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { ExternalLink, Plus, Save, Smartphone, Trash2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, ExternalLink, Plus, Save, Smartphone, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -12,6 +12,7 @@ import {
   addFunnelLink,
   removeFunnelLink,
   removeGalleryPicture,
+  orderGallery,
   saveFunnelPage,
   setFunnelCover,
   type FunnelForm,
@@ -150,6 +151,20 @@ export function LinkEditor({
       setShotsBusy(false);
       router.refresh();
     }
+  }
+
+  async function moveShot(name: string, by: -1 | 1) {
+    const i = shots.findIndex((x) => x.name === name);
+    const j = i + by;
+    if (i < 0 || j < 0 || j >= shots.length || shots.some((x) => x.name.startsWith("local-"))) return;
+    const next = [...shots];
+    [next[i], next[j]] = [next[j], next[i]];
+    setShots(next);
+    setShotsBusy(true);
+    const res = await orderGallery(next.map((x) => x.name));
+    setShotsBusy(false);
+    if (res.error) toast.error(res.error);
+    router.refresh();
   }
 
   async function removeShot(name: string) {
@@ -501,7 +516,7 @@ export function LinkEditor({
               onChange={(v) => set("button_offset", v)}
               unit="px above the card's bottom edge"
             />
-            <GalleryField shots={shots} busy={shotsBusy} disabled={!page} onAdd={addShots} onRemove={removeShot} />
+            <GalleryField shots={shots} busy={shotsBusy} disabled={!page} onAdd={addShots} onRemove={removeShot} onMove={moveShot} />
             <div className="mt-3 grid gap-3 sm:grid-cols-2">
               <Field label="Line under the name" value={f.open_line} onChange={(v) => set("open_line", v)} hint="Page 2: in place of the handle. Empty puts the status line there instead." />
               <Field label="Status line" value={f.status_text} onChange={(v) => set("status_text", v)} hint="With the pulsing green dot: at the top of the card, or under the name when the line above is empty." />
@@ -773,12 +788,14 @@ function GalleryField({
   disabled,
   onAdd,
   onRemove,
+  onMove,
 }: {
   shots: { name: string; url: string }[];
   busy: boolean;
   disabled: boolean;
   onAdd: (files: File[]) => void;
   onRemove: (name: string) => void;
+  onMove: (name: string, by: -1 | 1) => void;
 }) {
   const ref = useRef<HTMLInputElement>(null);
   return (
@@ -787,7 +804,7 @@ function GalleryField({
         <div>
           <p className="text-xs font-medium">Gallery</p>
           <p className="text-[11px] text-muted-foreground">
-            Square pictures in a row under the card, on both pages · up to {GALLERY_MAX}, in the order added · Instagram sees page 1, so keep them safe for work
+            Square pictures in a row under the card, on both pages · up to {GALLERY_MAX} · the arrows set the order, 1 is first · Instagram sees page 1, so keep them safe for work
           </p>
         </div>
         <input
@@ -815,19 +832,45 @@ function GalleryField({
       </div>
       {shots.length > 0 && (
         <div className="mt-3 flex flex-wrap gap-2">
-          {shots.map((x) => (
-            <div key={x.name} className="group relative h-16 w-16 overflow-hidden rounded-lg border border-border/40 bg-muted/30">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={x.url} alt="" className="h-full w-full object-cover" />
-              {!x.name.startsWith("local-") && (
-                <button
-                  type="button"
-                  aria-label="Remove"
-                  onClick={() => onRemove(x.name)}
-                  className="absolute right-0.5 top-0.5 rounded-full bg-black/70 p-1 text-white opacity-80 hover:opacity-100"
-                >
-                  <Trash2 className="h-3 w-3" />
-                </button>
+          {shots.map((x, i) => (
+            <div key={x.name} className="w-20">
+              <div className="relative h-20 w-20 overflow-hidden rounded-lg border border-border/40 bg-muted/30">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={x.url} alt="" className="h-full w-full object-cover" />
+                <span className="absolute left-1 top-1 rounded bg-black/70 px-1 text-[10px] font-semibold text-white">{i + 1}</span>
+                {!x.name.startsWith("local-") && (
+                  <button
+                    type="button"
+                    aria-label="Remove"
+                    disabled={busy}
+                    onClick={() => onRemove(x.name)}
+                    className="absolute right-0.5 top-0.5 rounded-full bg-black/70 p-1 text-white opacity-80 hover:opacity-100"
+                  >
+                    <Trash2 className="h-3 w-3" />
+                  </button>
+                )}
+              </div>
+              {!x.name.startsWith("local-") && shots.length > 1 && (
+                <div className="mt-1 flex justify-between">
+                  <button
+                    type="button"
+                    aria-label="Move left"
+                    disabled={busy || i === 0}
+                    onClick={() => onMove(x.name, -1)}
+                    className="rounded-md border border-border/40 p-0.5 text-muted-foreground hover:text-foreground disabled:opacity-30"
+                  >
+                    <ChevronLeft className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Move right"
+                    disabled={busy || i === shots.length - 1}
+                    onClick={() => onMove(x.name, 1)}
+                    className="rounded-md border border-border/40 p-0.5 text-muted-foreground hover:text-foreground disabled:opacity-30"
+                  >
+                    <ChevronRight className="h-3.5 w-3.5" />
+                  </button>
+                </div>
               )}
             </div>
           ))}

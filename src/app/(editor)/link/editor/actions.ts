@@ -236,3 +236,27 @@ export async function keepGateCard(name: string) {
   revalidatePath("/link/editor");
   return { error: null };
 }
+
+/**
+ * Put the gallery in this order. The order is the files' names (the moment
+ * of upload), so each is renamed to a fresh moment, one after the other;
+ * a new name is also a new address, so no cache shows the old order.
+ */
+export async function orderGallery(names: string[]) {
+  const supabase = await createClient();
+  const personaId = await requireActivePersonaId();
+  const who = await requireStaff(supabase, personaId);
+  if ("error" in who) return { error: who.error };
+  if (!names.length || names.some((n) => !GALLERY_NAME.test(n))) return { error: "Bad picture" };
+  const admin = createAdminClient();
+  const dir = galleryDir(personaId);
+  const t = Date.now();
+  for (let i = 0; i < names.length; i++) {
+    const name = names[i];
+    const ext = name.split(".").pop();
+    const { error } = await admin.storage.from("content-assets").move(`${dir}/${name}`, `${dir}/${t + i}.${ext}`);
+    if (error) return { error: error.message };
+  }
+  revalidatePath("/link/editor");
+  return { error: null };
+}
