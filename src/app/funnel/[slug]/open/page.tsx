@@ -3,7 +3,7 @@ import { waitUntil } from "@vercel/functions";
 import { notFound } from "next/navigation";
 import { checkKey, checkPass, findPage, igAvatarPath, logEvent, readCookie, readVisitor } from "@/lib/funnel";
 import { pictureUrl } from "@/lib/funnel-pictures";
-import { galleryNames, galleryUrl } from "@/lib/funnel-gallery";
+import { galleryNames, galleryUrl, gateCardName, gateCardUrl } from "@/lib/funnel-gallery";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { gateCopy, gateLang } from "@/lib/funnel-i18n";
 import { FunnelShell } from "../shell";
@@ -49,6 +49,9 @@ export default async function OpenPage({
   const followers = null;
 
   const avatar = page.instagram_url ? await igAvatarPath(page) : null;
+  const db = createAdminClient();
+  const [card, galleryFiles] = await Promise.all([gateCardName(db, page.persona_id), galleryNames(db, page.persona_id)]);
+  const gallery = galleryFiles.map((n) => galleryUrl(base, n));
   if (!admitted) {
     return (
       <FunnelShell
@@ -64,8 +67,15 @@ export default async function OpenPage({
         coverPos={page.cover_pos ?? 50}
         igAvatar={avatar ? `${pictureUrl(base, "ig", avatar)}&s=${encodeURIComponent(page.link)}` : null}
         telegram={page.telegram_url ? { base, slug: page.link } : null}
+        gallery={gallery}
       >
-        <GateClient base={base} slug={page.link} copy={gateCopy(h.get("accept-language"))} breakout={page.breakout} />
+        <GateClient
+          base={base}
+          slug={page.link}
+          copy={gateCopy(h.get("accept-language"))}
+          breakout={page.breakout}
+          image={card ? gateCardUrl(base, card) : page.cover_path ? pictureUrl(base, "cover", page.cover_path) : null}
+        />
       </FunnelShell>
     );
   }
@@ -102,7 +112,7 @@ export default async function OpenPage({
       coverHeight={page.open_cover_height || 100}
       nameOffset={page.open_name_offset ?? 0}
       telegram={page.telegram_url ? { href: page.telegram_url } : null}
-      gallery={(await galleryNames(createAdminClient(), page.persona_id)).map((n) => galleryUrl(base, n))}
+      gallery={gallery}
     >
       <FunnelClient
         base={base}

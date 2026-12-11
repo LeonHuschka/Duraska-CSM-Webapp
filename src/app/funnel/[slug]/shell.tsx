@@ -1,4 +1,4 @@
-import { TelegramIcon, VisitorsToday } from "./telegram";
+import { StatPill, TelegramIcon, VisitorsToday } from "./telegram";
 import { visitorsToday } from "@/lib/funnel-visitors";
 import { LINE_FONTS, type LineFont } from "@/lib/funnel-fonts";
 import { Badge } from "./badge";
@@ -198,7 +198,7 @@ export function FunnelShell({
               <p style={{ margin: "2px 0 0", fontSize: 13, color: "rgba(255,255,255,.65)" }}>@{page.handle.replace(/^@/, "")}</p>
             )}
             {(page.instagram_url || telegram) && (
-              <div style={{ marginTop: 10, display: "flex", justifyContent: "center", gap: 10 }}>
+              <div style={{ marginTop: 12, display: "flex", justifyContent: "center", alignItems: "center", gap: 18 }}>
                 {page.instagram_url && (
                 <a
                   href={page.instagram_url}
@@ -208,34 +208,12 @@ export function FunnelShell({
                   style={{
                     width: iconSize,
                     height: iconSize,
-                    borderRadius: 999,
                     display: "inline-flex",
                     alignItems: "center",
                     justifyContent: "center",
-                    boxSizing: "border-box",
-                    padding: igAvatar ? 2 : 0,
-                    background: "linear-gradient(45deg,#f9ce34,#ee2a7b,#6228d7)",
                   }}
                 >
-                  {igAvatar ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={igAvatar}
-                      alt=""
-                      style={{
-                        width: "100%",
-                        height: "100%",
-                        borderRadius: 999,
-                        border: "2px solid #000",
-                        boxSizing: "border-box",
-                        objectFit: "cover",
-                        display: "block",
-                        background: "#222",
-                      }}
-                    />
-                  ) : (
-                    <InstagramGlyph />
-                  )}
+                  <InstagramMark size={Math.round(iconSize * 0.86)} />
                 </a>
                 )}
                 {telegram &&
@@ -251,9 +229,9 @@ export function FunnelShell({
 
         <div style={{ position: "relative", padding: "12px 12px 28px", textAlign: "center" }}>
           {stat === "followers" && page.show_followers && followers != null && (
-            <p style={{ margin: 0, fontSize: 15 }}>
-              <b>{nf.format(followers)}</b> <span style={{ color: "rgba(255,255,255,.8)" }}>Total Followers</span>
-            </p>
+            <StatPill>
+              <b>{nf.format(followers)}</b> <span style={{ color: "rgba(255,255,255,.85)" }}>Total Followers</span>
+            </StatPill>
           )}
           {stat === "visitors" && <VisitorsToday initial={visitorsToday()} />}
           {showBio && page.bio_line && <p style={{ margin: "14px 0 0", fontSize: 14 }}>{page.bio_line}</p>}
@@ -339,12 +317,13 @@ function Gallery({ pictures }: { pictures: string[] }) {
   );
 }
 
-function InstagramGlyph() {
+/** Instagram's mark in solid white, as the big link pages draw their icons. */
+function InstagramMark({ size }: { size: number }) {
   return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <rect x="2" y="2" width="20" height="20" rx="5" />
-      <circle cx="12" cy="12" r="4" />
-      <circle cx="17.5" cy="6.5" r="1" fill="#fff" stroke="none" />
+    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
+      <rect x="1.5" y="1.5" width="21" height="21" rx="6" fill="#fff" />
+      <circle cx="12" cy="12" r="4.6" fill="#000" />
+      <circle cx="17.7" cy="6.3" r="1.35" fill="#000" />
     </svg>
   );
 }

@@ -3,6 +3,8 @@ import { waitUntil } from "@vercel/functions";
 import { notFound } from "next/navigation";
 import { findPage, igAvatarPath, logEvent, readVisitor } from "@/lib/funnel";
 import { pictureUrl } from "@/lib/funnel-pictures";
+import { galleryNames, galleryUrl, gateCardName, gateCardUrl } from "@/lib/funnel-gallery";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { gateCopy, gateLang } from "@/lib/funnel-i18n";
 import { FunnelShell } from "./shell";
 import { GateClient } from "./gate-client";
@@ -34,6 +36,9 @@ export default async function GatePage({ params }: { params: Promise<{ slug: str
   const followers = null;
   // The same circle as page 2: the linked account's picture in a story ring.
   const avatar = page.instagram_url ? await igAvatarPath(page) : null;
+  const db = createAdminClient();
+  const [card, gallery] = await Promise.all([gateCardName(db, page.persona_id), galleryNames(db, page.persona_id)]);
+  const coverSrc = page.cover_path ? pictureUrl(base, "cover", page.cover_path) : null;
 
   return (
     <FunnelShell
@@ -41,7 +46,7 @@ export default async function GatePage({ params }: { params: Promise<{ slug: str
       base={base}
       followers={followers}
       lang={lang}
-      coverSrc={page.cover_path ? pictureUrl(base, "cover", page.cover_path) : null}
+      coverSrc={coverSrc}
       link={page.link}
       stat="visitors"
       iconSize={page.icon_size || 37}
@@ -49,8 +54,15 @@ export default async function GatePage({ params }: { params: Promise<{ slug: str
       coverPos={page.cover_pos ?? 50}
       igAvatar={avatar ? `${pictureUrl(base, "ig", avatar)}&s=${encodeURIComponent(page.link)}` : null}
       telegram={page.telegram_url ? { base, slug: page.link } : null}
+      gallery={gallery.map((n) => galleryUrl(base, n))}
     >
-      <GateClient base={base} slug={page.link} copy={gateCopy(h.get("accept-language"))} breakout={page.breakout} />
+      <GateClient
+        base={base}
+        slug={page.link}
+        copy={gateCopy(h.get("accept-language"))}
+        breakout={page.breakout}
+        image={card ? gateCardUrl(base, card) : coverSrc}
+      />
     </FunnelShell>
   );
 }

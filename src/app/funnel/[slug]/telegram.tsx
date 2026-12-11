@@ -3,6 +3,18 @@
 import { useEffect, useState } from "react";
 import { visitorsToday } from "@/lib/funnel-visitors";
 
+/** Telegram's paper plane alone, in white: the head's icon, beside Instagram's. */
+export function TelegramPlane({ size = 28 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
+      <path
+        fill="#fff"
+        d="M21.2 3.3 2.9 10.4c-1.25.5-1.24 1.2-.23 1.51l4.7 1.47 1.8 5.53c.22.61.11.85.75.85.5 0 .71-.23.99-.5l2.38-2.31 4.94 3.65c.91.5 1.57.24 1.8-.85l3.25-15.33c.34-1.33-.5-1.94-1.08-1.62ZM8.6 13.17l9.94-6.27c.5-.3.95-.14.58.19l-8.5 7.67-.33 3.53-1.69-5.12Z"
+      />
+    </svg>
+  );
+}
+
 /** The Telegram mark: the paper plane on its blue disc. */
 export function TelegramGlyph({ size = 18 }: { size?: number }) {
   return (
@@ -67,9 +79,9 @@ export function TelegramIcon({
         const j = (await r.json().catch(() => null)) as { u?: string; app?: string } | null;
         if (j?.u) openTelegram(j.u, j.app ?? null);
       }}
-      style={{ width: size, height: size, borderRadius: 999, display: "inline-flex", alignItems: "center", justifyContent: "center" }}
+      style={{ width: size, height: size, display: "inline-flex", alignItems: "center", justifyContent: "center" }}
     >
-      <TelegramGlyph size={size} />
+      <TelegramPlane size={Math.round(size * 0.9)} />
     </a>
   );
 }
@@ -130,9 +142,30 @@ export function VisitorsToday({ initial }: { initial: number }) {
     };
   }, []);
   return (
-    <p style={{ margin: 0, fontSize: 15 }}>
+    <StatPill>
       <b style={{ fontVariantNumeric: "tabular-nums" }}>{new Intl.NumberFormat("en-US").format(n)}</b>{" "}
-      <span style={{ color: "rgba(255,255,255,.8)" }}>visitors today</span>
+      <span style={{ color: "rgba(255,255,255,.85)" }}>visitors today</span>
+    </StatPill>
+  );
+}
+
+/** The rounded dark pill the number under the head sits in. */
+export function StatPill({ children }: { children: React.ReactNode }) {
+  return (
+    <p
+      style={{
+        margin: 0,
+        display: "inline-flex",
+        alignItems: "center",
+        gap: 4,
+        padding: "9px 20px",
+        borderRadius: 999,
+        background: "#141414",
+        border: "1px solid rgba(255,255,255,.13)",
+        fontSize: 16,
+      }}
+    >
+      {children}
     </p>
   );
 }

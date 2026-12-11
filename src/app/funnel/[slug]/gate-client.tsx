@@ -28,6 +28,7 @@ export function GateClient({
   slug,
   copy,
   breakout,
+  image = null,
   preview = false,
 }: {
   base: string;
@@ -35,6 +36,8 @@ export function GateClient({
   slug: string;
   copy: GateCopy;
   breakout: boolean;
+  /** The card's picture: the button is a picture card with the words on it. None keeps the plain button. */
+  image?: string | null;
   /** In the editor: drawn, but never asks for a key or leaves. */
   preview?: boolean;
 }) {
@@ -80,21 +83,84 @@ export function GateClient({
     fetchKey().then((u) => u && setHref(u));
   };
 
+  const press = {
+    href,
+    onPointerDown: arm,
+    onTouchStart: arm,
+    onClick: (e: React.MouseEvent) => {
+      e.preventDefault();
+      if (preview) return;
+      fetchKey().then((u) => {
+        if (!u) return;
+        if (inApp && breakout) location.replace(outside(u));
+        else location.href = u;
+      });
+    },
+  };
+
+  if (image) {
+    // The picture card that is the button, as on the big link pages: the
+    // picture, a link mark in its corner, the words along its bottom.
+    return (
+      <div style={{ marginTop: 22 }}>
+        <a
+          {...press}
+          style={{
+            position: "relative",
+            display: "block",
+            aspectRatio: "1.65 / 1",
+            borderRadius: 22,
+            overflow: "hidden",
+            background: "#161616",
+            color: "#fff",
+            textDecoration: "none",
+            WebkitTouchCallout: "default",
+          }}
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={image} alt="" draggable={false} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }} />
+          <span
+            aria-hidden="true"
+            style={{ position: "absolute", inset: "auto 0 0 0", height: "55%", background: "linear-gradient(to top, rgba(0,0,0,.6), transparent)" }}
+          />
+          <svg
+            aria-hidden="true"
+            width="30"
+            height="30"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="#fff"
+            strokeWidth="2.2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            style={{ position: "absolute", top: 14, left: 14, filter: "drop-shadow(0 1px 3px rgba(0,0,0,.5))" }}
+          >
+            <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+            <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+          </svg>
+          <span
+            style={{
+              position: "absolute",
+              left: 12,
+              right: 12,
+              bottom: 14,
+              fontSize: 19,
+              fontWeight: 700,
+              textShadow: "0 1px 8px rgba(0,0,0,.6)",
+            }}
+          >
+            {inApp ? copy.hold : copy.open}
+          </span>
+        </a>
+        {inApp && <p style={{ margin: "10px 0 0", fontSize: 12, color: "rgba(255,255,255,.6)" }}>{copy.hint}</p>}
+      </div>
+    );
+  }
+
   return (
     <div style={{ marginTop: 18 }}>
       <a
-        href={href}
-        onPointerDown={arm}
-        onTouchStart={arm}
-        onClick={(e) => {
-          e.preventDefault();
-          if (preview) return;
-          fetchKey().then((u) => {
-            if (!u) return;
-            if (inApp && breakout) location.replace(outside(u));
-            else location.href = u;
-          });
-        }}
+        {...press}
         style={{
           display: "block",
           borderRadius: 16,

@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { requireActivePersonaId } from "@/lib/persona";
 import { LINE_FONTS } from "@/lib/funnel-fonts";
-import { GALLERY_NAME, galleryDir } from "@/lib/funnel-gallery";
+import { GALLERY_NAME, galleryDir, gateCardDir } from "@/lib/funnel-gallery";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 async function requireStaff(supabase: Awaited<ReturnType<typeof createClient>>, personaId: string) {
@@ -209,6 +209,22 @@ export async function removeGalleryPicture(name: string) {
   // Checked as staff above; storage's own rules need not know about deletes.
   const { error } = await createAdminClient().storage.from("content-assets").remove([`${galleryDir(personaId)}/${name}`]);
   if (error) return { error: error.message };
+  revalidatePath("/link/editor");
+  return { error: null };
+}
+
+/** Page 1's card is the newest picture in its folder: the older ones go. */
+export async function keepGateCard(name: string) {
+  const supabase = await createClient();
+  const personaId = await requireActivePersonaId();
+  const who = await requireStaff(supabase, personaId);
+  if ("error" in who) return { error: who.error };
+  if (!GALLERY_NAME.test(name)) return { error: "Bad picture" };
+  const admin = createAdminClient();
+  const dir = gateCardDir(personaId);
+  const { data } = await admin.storage.from("content-assets").list(dir, { limit: 100 });
+  const old = (data ?? []).map((f) => f.name).filter((n) => n !== name && GALLERY_NAME.test(n));
+  if (old.length) await admin.storage.from("content-assets").remove(old.map((n) => `${dir}/${n}`));
   revalidatePath("/link/editor");
   return { error: null };
 }
