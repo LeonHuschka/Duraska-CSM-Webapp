@@ -289,7 +289,7 @@ export function LinkEditor({
 
           <Section
             title="Links — one per account"
-            lead="The same page under more addresses, one per account. A flag on Instagram hits one address, not all, and the Link tab shows what each account brings. Links work the moment they are added."
+            lead="The same page under more addresses, one per account. A flag on Instagram hits one address, not all, and the Link tab shows what each account brings. The @name in “Whose” is the account the Instagram circle opens on that address, with its picture. Links work the moment they are added."
           >
             {links.length > 0 && (
               <ul className="mb-3 divide-y divide-border/40 rounded-lg border border-border/40">
@@ -331,7 +331,7 @@ export function LinkEditor({
                 value={f.instagram_url}
                 onChange={(v) => set("instagram_url", v)}
                 placeholder="https://instagram.com/…"
-                hint="The icon under the name. Empty hides it."
+                hint="The icon under the name on the main address (the bare domain); the other links use the @name in their “Whose”. Empty hides it everywhere."
               />
               <Field
                 label="Telegram"

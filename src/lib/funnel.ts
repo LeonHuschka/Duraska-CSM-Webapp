@@ -182,22 +182,46 @@ async function findPageOnce(host: string, slug: string | null): Promise<LivePage
   if (!page) return null;
   // An address the page does not know — an old bio link, a typo — still
   // shows the page, counted as its own, rather than a dead end.
-  const link = (await linkSlug(page, slug)) ?? page.slug;
-  return { ...page, link };
+  const found = await resolveLink(page, slug);
+  return { ...linkAccount(page, found), link: found?.slug ?? page.slug };
 }
 
-/** The slug if it is one of the page's addresses, else null; none given means the page's own. */
-export async function linkSlug(page: FunnelPage, slug: string | null): Promise<string | null> {
-  if (!slug || slug === page.slug) return page.slug;
+type FoundLink = { slug: string; label: string };
+
+/** The address if it is one of the page's, with its label; none given means the page's own. */
+async function resolveLink(page: FunnelPage, slug: string | null): Promise<FoundLink | null> {
+  if (!slug || slug === page.slug) return { slug: page.slug, label: "" };
   const supabase = createAdminClient();
   const { data } = await supabase
     .from("funnel_links")
-    .select("slug")
+    .select("slug, label")
     .eq("page_id", page.id)
     .eq("slug", slug)
     .eq("enabled", true)
     .maybeSingle();
-  return data?.slug ?? null;
+  return data ?? null;
+}
+
+/** The slug if it is one of the page's addresses, else null; none given means the page's own. */
+export async function linkSlug(page: FunnelPage, slug: string | null): Promise<string | null> {
+  return (await resolveLink(page, slug))?.slug ?? null;
+}
+
+/**
+ * Each address belongs to one Instagram account, named in its label
+ * ("Alva • @sarahelenaprice"): the Instagram circle on that address links to
+ * that account and shows its picture. The page's own address, and a label
+ * without an @name, keep the page's Instagram link.
+ */
+function linkAccount<P extends FunnelPage>(page: P, found: FoundLink | null): P {
+  const handle = found?.label.match(/@([A-Za-z0-9_.]+)/)?.[1];
+  return handle && page.instagram_url ? { ...page, instagram_url: `https://www.instagram.com/${handle}` } : page;
+}
+
+/** The page as one of its addresses shows it: that address's slug and Instagram account. */
+export async function pageForLink(page: FunnelPage, slug: string | null): Promise<LivePage> {
+  const found = await resolveLink(page, slug);
+  return { ...linkAccount(page, found), link: found?.slug ?? page.slug };
 }
 
 export async function logEvent(

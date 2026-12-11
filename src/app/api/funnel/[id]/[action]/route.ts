@@ -10,7 +10,7 @@ import {
   issueKey,
   issuePass,
   issueTicket,
-  linkSlug,
+  pageForLink,
   logEvent,
   readCookie,
   readVisitor,
@@ -45,8 +45,10 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   if (!page || !page.enabled) return new NextResponse("not found", { status: 404 });
   const v = readVisitor(req);
   // Which of the page's addresses this came through; the page's own if unsure.
-  const link = (await linkSlug(page, new URL(req.url).searchParams.get("s"))) ?? page.slug;
-  const live = { ...page, link };
+  // Which of the page's addresses this came through (the page's own if
+  // unsure), with that address's Instagram account.
+  const live = await pageForLink(page, new URL(req.url).searchParams.get("s"));
+  const link = live.link;
 
   const noStore = { "cache-control": "no-store" };
 
@@ -158,7 +160,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
 
     case "ig": {
       // The linked account's profile picture; the Instagram mark when it has none.
-      const path = await igAvatarPath(page);
+      const path = await igAvatarPath(live);
       const { data: blob } = path ? await supabase.storage.from("content-assets").download(path) : { data: null };
       if (blob) {
         return new NextResponse(blob.stream(), {

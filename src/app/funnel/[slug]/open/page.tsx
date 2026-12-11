@@ -62,7 +62,7 @@ export default async function OpenPage({
         iconSize={page.icon_size || 37}
         fade={page.fade_height ?? 55}
         coverPos={page.cover_pos ?? 50}
-        igAvatar={avatar ? pictureUrl(base, "ig", avatar) : null}
+        igAvatar={avatar ? `${pictureUrl(base, "ig", avatar)}&s=${encodeURIComponent(page.link)}` : null}
         telegram={page.telegram_url ? { base, slug: page.link } : null}
       >
         <GateClient base={base} slug={page.link} copy={gateCopy(h.get("accept-language"))} breakout={page.breakout} />
@@ -95,7 +95,7 @@ export default async function OpenPage({
         width: page.open_line_width || 100,
       }}
       status={page.open_line ? "" : page.status_text}
-      igAvatar={avatar ? pictureUrl(base, "ig", avatar) : null}
+      igAvatar={avatar ? `${pictureUrl(base, "ig", avatar)}&s=${encodeURIComponent(page.link)}` : null}
       iconSize={page.icon_size || 37}
       fade={page.fade_height ?? 55}
       coverPos={page.open_cover_pos ?? 50}
