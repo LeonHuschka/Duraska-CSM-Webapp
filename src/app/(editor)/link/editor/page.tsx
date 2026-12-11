@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getActivePersonaId } from "@/lib/persona";
 import { totalFollowers } from "@/lib/funnel-dashboard";
 import { LinkEditor } from "@/components/link/link-editor";
+import { galleryDir, galleryNames } from "@/lib/funnel-gallery";
 
 /**
  * The link-in-bio editor: the form on the left, the phone on the right,
@@ -50,6 +51,15 @@ export default async function LinkEditorPage() {
       : Promise.resolve({ data: [] as { id: string; slug: string; label: string; enabled: boolean }[] }),
   ]);
 
+  const galleryFiles = await galleryNames(supabase, personaId);
+  const { data: signedGallery } = galleryFiles.length
+    ? await supabase.storage.from("content-assets").createSignedUrls(galleryFiles.map((n) => `${galleryDir(personaId)}/${n}`), 3600)
+    : { data: [] };
+  const gallery = galleryFiles.flatMap((name, i) => {
+    const url = signedGallery?.[i]?.signedUrl;
+    return url ? [{ name, url }] : [];
+  });
+
   return (
     <LinkEditor
       personaId={personaId}
@@ -58,6 +68,7 @@ export default async function LinkEditorPage() {
       pictures={{ cover: coverUrl, open_cover: openCoverUrl, button: buttonUrl }}
       followers={followers}
       links={links ?? []}
+      gallery={gallery}
     />
   );
 }

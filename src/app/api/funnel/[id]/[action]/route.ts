@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { waitUntil } from "@vercel/functions";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { GALLERY_NAME, galleryDir } from "@/lib/funnel-gallery";
 import {
   blockedByCountry,
   checkKey,
@@ -141,6 +142,17 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
           "content-type": blob.type || "image/jpeg",
           "cache-control": "public, max-age=3600, s-maxage=86400",
         },
+      });
+    }
+
+    case "gallery": {
+      const n = new URL(req.url).searchParams.get("n") ?? "";
+      if (!GALLERY_NAME.test(n)) return new NextResponse("no picture", { status: 404 });
+      const { data: blob } = await supabase.storage.from("content-assets").download(`${galleryDir(page.persona_id)}/${n}`);
+      if (!blob) return new NextResponse("no picture", { status: 404 });
+      // The name is the moment of upload, so the address never shows another picture.
+      return new NextResponse(blob.stream(), {
+        headers: { "content-type": blob.type || "image/jpeg", "cache-control": "public, max-age=86400, s-maxage=604800, immutable" },
       });
     }
 

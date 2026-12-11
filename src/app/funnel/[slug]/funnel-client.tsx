@@ -107,6 +107,9 @@ export function FunnelClient({
         if (!j || typeof j.href !== "string") return;
         const t = new URL(j.href, location.href).toString();
         setTarget(t);
+        // The pass is a cookie now, so the key can leave the address bar:
+        // what shows up there is the plain page, not a string of letters.
+        if (k && location.search.includes("k=")) history.replaceState(history.state, "", location.pathname);
         // Ask once, on load. Nothing happening after a moment means the fan
         // said no, or this app ignores the scheme; the card then explains.
         if (breakout && e !== "browser" && !ageGate) {

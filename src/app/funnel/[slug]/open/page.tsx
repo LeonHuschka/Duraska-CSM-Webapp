@@ -3,6 +3,8 @@ import { waitUntil } from "@vercel/functions";
 import { notFound } from "next/navigation";
 import { checkKey, checkPass, findPage, igAvatarPath, logEvent, readCookie, readVisitor } from "@/lib/funnel";
 import { pictureUrl } from "@/lib/funnel-pictures";
+import { galleryNames, galleryUrl } from "@/lib/funnel-gallery";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { gateCopy, gateLang } from "@/lib/funnel-i18n";
 import { FunnelShell } from "../shell";
 import { FunnelClient } from "../funnel-client";
@@ -100,6 +102,7 @@ export default async function OpenPage({
       coverHeight={page.open_cover_height || 100}
       nameOffset={page.open_name_offset ?? 0}
       telegram={page.telegram_url ? { href: page.telegram_url } : null}
+      gallery={(await galleryNames(createAdminClient(), page.persona_id)).map((n) => galleryUrl(base, n))}
     >
       <FunnelClient
         base={base}

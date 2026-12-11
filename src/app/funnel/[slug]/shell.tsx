@@ -1,6 +1,8 @@
 import { TelegramIcon, VisitorsToday } from "./telegram";
 import { visitorsToday } from "@/lib/funnel-visitors";
 import { LINE_FONTS, type LineFont } from "@/lib/funnel-fonts";
+import { Badge } from "./badge";
+import { CoverDim, ScrollBar } from "./scroll-chrome";
 /** The fields of a page the head shows. */
 export type ShellPage = {
   display_name: string;
@@ -43,6 +45,7 @@ export function FunnelShell({
   coverHeight = 100,
   nameOffset = 0,
   telegram = null,
+  gallery = [],
   preview = false,
   children,
 }: {
@@ -81,6 +84,8 @@ export function FunnelShell({
   /** The name and what is under it, moved as one: pixels down, or up when negative. */
   nameOffset?: number;
   telegram?: ShellTelegram;
+  /** The small row of pictures under the page's own part, in order. */
+  gallery?: string[];
   /** In the editor: drawn, never acting. */
   preview?: boolean;
   children: React.ReactNode;
@@ -99,8 +104,10 @@ export function FunnelShell({
       }}
     >
       <div style={{ width: "100%", maxWidth: 480, minHeight: fill, background: "#000", position: "relative" }}>
+        <ScrollBar name={page.display_name} verified={page.verified} avatar={igAvatar ?? coverSrc} preview={preview} />
         {/* The picture lies behind the head, and with a greater height on behind the card too. */}
         <div
+          data-fnl-cover=""
           style={{
             position: "absolute",
             top: 0,
@@ -124,6 +131,7 @@ export function FunnelShell({
               background: "linear-gradient(to top, #000 8%, rgba(0,0,0,.75) 45%, transparent)",
             }}
           />
+          <CoverDim preview={preview} />
         </div>
         <div style={{ position: "relative", aspectRatio: "1 / 1" }}>
           <div
@@ -252,6 +260,8 @@ export function FunnelShell({
 
           {children}
 
+          {gallery.length > 0 && <Gallery pictures={gallery} />}
+
           {/* Nothing a person can see or tap; only a crawler follows it. */}
           <a
             href={link ? `${base}/c?s=${encodeURIComponent(link)}` : `${base}/c`}
@@ -282,15 +292,46 @@ export function FunnelShell({
   );
 }
 
-function Badge() {
+/** "Gallery" and a row of rounded squares that swipes sideways. */
+function Gallery({ pictures }: { pictures: string[] }) {
   return (
-    <svg width="22" height="22" viewBox="0 0 24 24" aria-label="verified">
-      <path
-        fill="#0095F6"
-        d="M12 1.2l2.45 1.9 3.05-.35 1.1 2.9 2.9 1.1-.35 3.05L23 12l-1.85 2.2.35 3.05-2.9 1.1-1.1 2.9-3.05-.35L12 22.8l-2.45-1.9-3.05.35-1.1-2.9-2.9-1.1.35-3.05L1 12l1.85-2.2-.35-3.05 2.9-1.1 1.1-2.9 3.05.35z"
-      />
-      <path d="M7.2 12.4l3.1 3.1 6.5-6.6" fill="none" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
+    <section style={{ marginTop: 30, textAlign: "left" }}>
+      <h2 style={{ margin: "0 4px 12px", fontSize: 20, fontWeight: 700, letterSpacing: "-0.01em" }}>Gallery</h2>
+      <div
+        className="fnl-row"
+        style={{
+          display: "flex",
+          gap: 10,
+          overflowX: "auto",
+          scrollSnapType: "x mandatory",
+          scrollbarWidth: "none",
+          margin: "0 -12px",
+          padding: "0 12px",
+          scrollPaddingLeft: 12,
+        }}
+      >
+        {pictures.map((src) => (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            key={src}
+            src={src}
+            alt=""
+            loading="lazy"
+            draggable={false}
+            style={{
+              flex: "0 0 27%",
+              aspectRatio: "1 / 1",
+              objectFit: "cover",
+              borderRadius: 18,
+              background: "#161616",
+              scrollSnapAlign: "start",
+              display: "block",
+            }}
+          />
+        ))}
+      </div>
+      <style>{`.fnl-row::-webkit-scrollbar { display: none }`}</style>
+    </section>
   );
 }
 

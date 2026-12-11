@@ -11,6 +11,7 @@ import { createClient } from "@/lib/supabase/client";
 import {
   addFunnelLink,
   removeFunnelLink,
+  removeGalleryPicture,
   saveFunnelPage,
   setFunnelCover,
   type FunnelForm,
@@ -20,6 +21,7 @@ import type { Database } from "@/lib/types/database";
 import { gateCopy } from "@/lib/funnel-i18n";
 import { FunnelShell } from "@/app/funnel/[slug]/shell";
 import { LINE_FONTS } from "@/lib/funnel-fonts";
+import { GALLERY_MAX } from "@/lib/funnel-gallery";
 import { GateClient } from "@/app/funnel/[slug]/gate-client";
 import { FunnelClient } from "@/app/funnel/[slug]/funnel-client";
 
@@ -50,6 +52,7 @@ export function LinkEditor({
   pictures,
   followers,
   links,
+  gallery,
 }: {
   personaId: string;
   personaName: string;
@@ -57,6 +60,8 @@ export function LinkEditor({
   pictures: Pictures;
   followers: number | null;
   links: SiblingLink[];
+  /** The gallery's pictures, oldest first, signed to show here. */
+  gallery: { name: string; url: string }[];
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -66,6 +71,8 @@ export function LinkEditor({
   const [linkBusy, setLinkBusy] = useState(false);
   const [lang, setLang] = useState("de");
   const [pics, setPics] = useState<Pictures>(pictures);
+  const [shots, setShots] = useState(gallery);
+  const [shotsBusy, setShotsBusy] = useState(false);
   const [f, setF] = useState<FunnelForm>({
     domain: page?.domain ?? "",
     slug: page?.slug ?? "ig",
@@ -114,6 +121,39 @@ export function LinkEditor({
 
   // Fresh signed addresses after a save or upload, without losing the form.
   useEffect(() => setPics(pictures), [pictures]);
+  useEffect(() => setShots(gallery), [gallery]);
+
+  async function addShots(files: File[]) {
+    const room = GALLERY_MAX - shots.length;
+    if (room <= 0) return toast.error(`The gallery holds ${GALLERY_MAX} pictures`);
+    const pick = files.slice(0, room);
+    setShots((s) => [...s, ...pick.map((file, i) => ({ name: `local-${i}-${file.name}`, url: URL.createObjectURL(file) }))]);
+    setShotsBusy(true);
+    try {
+      const supabase = createClient();
+      let t = Date.now();
+      for (const file of pick) {
+        const ext = (file.name.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "") || "jpg";
+        const { error } = await supabase.storage
+          .from("content-assets")
+          .upload(`personas/${personaId}/funnel/gallery/${t++}.${ext}`, file, { contentType: file.type || "image/jpeg" });
+        if (error) throw new Error(error.message);
+      }
+      toast.success(pick.length === 1 ? "Picture is in the gallery" : `${pick.length} pictures are in the gallery`);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Upload failed");
+    } finally {
+      setShotsBusy(false);
+      router.refresh();
+    }
+  }
+
+  async function removeShot(name: string) {
+    setShots((s) => s.filter((x) => x.name !== name));
+    const res = await removeGalleryPicture(name);
+    if (res.error) toast.error(res.error);
+    router.refresh();
+  }
 
   useEffect(() => {
     const warn = (e: BeforeUnloadEvent) => {
@@ -450,6 +490,7 @@ export function LinkEditor({
               onChange={(v) => set("button_offset", v)}
               unit="px above the card's bottom edge"
             />
+            <GalleryField shots={shots} busy={shotsBusy} disabled={!page} onAdd={addShots} onRemove={removeShot} />
             <div className="mt-3 grid gap-3 sm:grid-cols-2">
               <Field label="Line under the name" value={f.open_line} onChange={(v) => set("open_line", v)} hint="Page 2: in place of the handle. Empty puts the status line there instead." />
               <Field label="Status line" value={f.status_text} onChange={(v) => set("status_text", v)} hint="With the pulsing green dot: at the top of the card, or under the name when the line above is empty." />
@@ -608,6 +649,7 @@ export function LinkEditor({
                   iconSize={f.icon_size}
                   fade={f.fade_height}
                   telegram={f.telegram_url ? { href: "#" } : null}
+                  gallery={shots.map((x) => x.url)}
                   preview
                 >
                   <FunnelClient
@@ -712,6 +754,77 @@ function Toggle({ label, checked, onChange }: { label: string; checked: boolean;
       <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className="h-4 w-4" />
       {label}
     </label>
+  );
+}
+
+/** The gallery under the card: thumbnails with a remove cross, and an add button. */
+function GalleryField({
+  shots,
+  busy,
+  disabled,
+  onAdd,
+  onRemove,
+}: {
+  shots: { name: string; url: string }[];
+  busy: boolean;
+  disabled: boolean;
+  onAdd: (files: File[]) => void;
+  onRemove: (name: string) => void;
+}) {
+  const ref = useRef<HTMLInputElement>(null);
+  return (
+    <div className="mt-4 rounded-lg border border-border/40 p-3">
+      <div className="flex items-center justify-between gap-3">
+        <div>
+          <p className="text-xs font-medium">Gallery</p>
+          <p className="text-[11px] text-muted-foreground">
+            Square pictures in a row under the card, page 2 only · up to {GALLERY_MAX}, in the order added
+          </p>
+        </div>
+        <input
+          ref={ref}
+          type="file"
+          accept="image/*"
+          multiple
+          className="hidden"
+          onChange={(e) => {
+            const files = Array.from(e.target.files ?? []);
+            if (files.length) onAdd(files);
+            e.target.value = "";
+          }}
+        />
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={busy || disabled || shots.length >= GALLERY_MAX}
+          onClick={() => ref.current?.click()}
+        >
+          <Plus className="mr-1 h-3.5 w-3.5" />
+          {busy ? "Uploading…" : "Add pictures"}
+        </Button>
+      </div>
+      {shots.length > 0 && (
+        <div className="mt-3 flex flex-wrap gap-2">
+          {shots.map((x) => (
+            <div key={x.name} className="group relative h-16 w-16 overflow-hidden rounded-lg border border-border/40 bg-muted/30">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={x.url} alt="" className="h-full w-full object-cover" />
+              {!x.name.startsWith("local-") && (
+                <button
+                  type="button"
+                  aria-label="Remove"
+                  onClick={() => onRemove(x.name)}
+                  className="absolute right-0.5 top-0.5 rounded-full bg-black/70 p-1 text-white opacity-80 hover:opacity-100"
+                >
+                  <Trash2 className="h-3 w-3" />
+                </button>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }
 
