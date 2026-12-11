@@ -25,6 +25,7 @@ import { LINE_FONTS } from "@/lib/funnel-fonts";
 import { GALLERY_MAX } from "@/lib/funnel-gallery";
 import { GateClient } from "@/app/funnel/[slug]/gate-client";
 import { FunnelClient } from "@/app/funnel/[slug]/funnel-client";
+import { TelegramButton } from "@/app/funnel/[slug]/telegram";
 
 type Page = Database["public"]["Tables"]["funnel_pages"]["Row"];
 type SiblingLink = { id: string; slug: string; label: string; enabled: boolean };
@@ -671,7 +672,7 @@ export function LinkEditor({
                 </FunnelShell>
               ) : (
                 <FunnelShell
-                  page={shellPage}
+                  page={{ ...shellPage, bio_line: f.open_line || f.bio_line }}
                   base={base}
                   followers={followers}
                   lang={lang}
@@ -680,16 +681,14 @@ export function LinkEditor({
                   coverHeight={f.open_cover_height}
                   nameOffset={f.open_name_offset}
                   fill="100%"
-                  stat={null}
-                  showBio={false}
-                  subtitle={f.open_line}
-                  lineStyle={{ size: f.open_line_size, weight: f.open_line_weight, font: f.open_line_font, width: f.open_line_width }}
-                  status={f.open_line ? "" : f.status_text}
+                  stat="visitors"
                   igAvatar={page && f.instagram_url ? `${base}/ig` : null}
                   iconSize={f.icon_size}
                   fade={f.fade_height}
                   telegram={f.telegram_url ? { href: "#" } : null}
                   gallery={shots.map((x) => x.url)}
+                  galleryPlaceholders
+                  after={f.telegram_url && f.telegram_button ? <TelegramButton href="#" label={f.telegram_label || "Message"} preview /> : null}
                   preview
                 >
                   <FunnelClient
@@ -707,9 +706,6 @@ export function LinkEditor({
                     ageGate={f.age_gate}
                     breakout={f.breakout}
                     openUrl={link ? `${link}/open` : "#"}
-                    telegramUrl={f.telegram_url && f.telegram_button ? "#" : null}
-                    telegramLabel={f.telegram_label}
-                    status={f.open_line ? f.status_text : ""}
                     preview
                   />
                 </FunnelShell>

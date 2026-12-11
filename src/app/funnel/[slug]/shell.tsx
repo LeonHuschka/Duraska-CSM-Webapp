@@ -46,6 +46,8 @@ export function FunnelShell({
   nameOffset = 0,
   telegram = null,
   gallery = [],
+  galleryPlaceholders = false,
+  after = null,
   preview = false,
   children,
 }: {
@@ -86,6 +88,10 @@ export function FunnelShell({
   telegram?: ShellTelegram;
   /** The small row of pictures under the page's own part, in order. */
   gallery?: string[];
+  /** With no pictures yet, grey squares where they will go. */
+  galleryPlaceholders?: boolean;
+  /** Below the gallery: page 2's Telegram button. */
+  after?: React.ReactNode;
   /** In the editor: drawn, never acting. */
   preview?: boolean;
   children: React.ReactNode;
@@ -238,7 +244,9 @@ export function FunnelShell({
 
           {children}
 
-          {gallery.length > 0 && <Gallery pictures={gallery} />}
+          {(gallery.length > 0 || galleryPlaceholders) && <Gallery pictures={gallery} />}
+
+          {after}
 
           {/* Nothing a person can see or tap; only a crawler follows it. */}
           <a
@@ -288,6 +296,14 @@ function Gallery({ pictures }: { pictures: string[] }) {
           scrollPaddingLeft: 12,
         }}
       >
+        {pictures.length === 0 &&
+          [0, 1, 2, 3].map((i) => (
+            <span
+              key={i}
+              aria-hidden="true"
+              style={{ flex: "0 0 27%", width: "27%", aspectRatio: "1 / 1", borderRadius: 18, background: "#1a1a1a", border: "1px solid rgba(255,255,255,.06)", scrollSnapAlign: "start" }}
+            />
+          ))}
         {pictures.map((src) => (
           // eslint-disable-next-line @next/next/no-img-element
           <img

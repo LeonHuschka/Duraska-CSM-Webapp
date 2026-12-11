@@ -9,6 +9,7 @@ import { gateCopy, gateLang } from "@/lib/funnel-i18n";
 import { FunnelShell } from "../shell";
 import { FunnelClient } from "../funnel-client";
 import { GateClient } from "../gate-client";
+import { TelegramButton } from "../telegram";
 
 /**
  * Page 2: the real page, the one the gate opens in Safari or Chrome. The
@@ -82,7 +83,9 @@ export default async function OpenPage({
 
   return (
     <FunnelShell
-      page={page}
+      // Laid out as the big link pages are: the handle under the name, the
+      // icons, the number in its pill, and her line under that.
+      page={{ ...page, bio_line: page.open_line || page.bio_line }}
       base={base}
       followers={followers}
       lang={lang}
@@ -94,17 +97,7 @@ export default async function OpenPage({
             : null
       }
       link={page.link}
-      stat={null}
-      showBio={false}
-      // Her line under the name; "Available now" sits on the card.
-      subtitle={page.open_line}
-      lineStyle={{
-        size: page.open_line_size || 14,
-        weight: page.open_line_weight || 400,
-        font: page.open_line_font || "inter",
-        width: page.open_line_width || 100,
-      }}
-      status={page.open_line ? "" : page.status_text}
+      stat="visitors"
       igAvatar={avatar ? `${pictureUrl(base, "ig", avatar)}&s=${encodeURIComponent(page.link)}` : null}
       iconSize={page.icon_size || 37}
       fade={page.fade_height ?? 55}
@@ -113,6 +106,12 @@ export default async function OpenPage({
       nameOffset={page.open_name_offset ?? 0}
       telegram={page.telegram_url ? { href: page.telegram_url } : null}
       gallery={gallery}
+      galleryPlaceholders
+      after={
+        page.telegram_url && page.telegram_button !== false ? (
+          <TelegramButton href={page.telegram_url} label={page.telegram_label || "Message"} />
+        ) : null
+      }
     >
       <FunnelClient
         base={base}
@@ -135,9 +134,6 @@ export default async function OpenPage({
         ageGate={page.age_gate}
         breakout={page.breakout}
         openUrl={`https://${host}/${page.link}/open${k ? `?k=${encodeURIComponent(k)}` : ""}`}
-        telegramUrl={page.telegram_button !== false ? page.telegram_url : null}
-        telegramLabel={page.telegram_label}
-        status={page.open_line ? page.status_text : ""}
       />
     </FunnelShell>
   );

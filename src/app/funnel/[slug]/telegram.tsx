@@ -86,7 +86,7 @@ export function TelegramIcon({
   );
 }
 
-/** Page 2's button over the card. */
+/** Page 2's Telegram button, at the foot of the page under the gallery. */
 export function TelegramButton({ href, label, preview = false }: { href: string; label: string; preview?: boolean }) {
   const app = (() => {
     const m = href.match(/t\.me\/([A-Za-z0-9_]+)/);
@@ -101,25 +101,25 @@ export function TelegramButton({ href, label, preview = false }: { href: string;
         e.preventDefault();
         if (!preview) openTelegram(href, app);
       }}
-      // The OnlyFans button's twin — same width, size, colour and shadow —
-      // without its breathing and sweeping light.
+      // The "Message" button of the big link pages: a wide outlined pill
+      // at the foot of the page.
       style={{
-        margin: "14px 14px 0",
+        marginTop: 28,
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
         gap: 10,
-        padding: "15px 18px",
-        borderRadius: 16,
-        background: "#1f2230",
+        padding: "17px 18px",
+        borderRadius: 999,
+        border: "1.5px solid rgba(255,255,255,.22)",
+        background: "#0b0b0b",
         color: "#fff",
-        fontSize: 18,
+        fontSize: 19,
         fontWeight: 700,
         textDecoration: "none",
-        boxShadow: "0 10px 30px rgba(0,0,0,.45)",
       }}
     >
-      <TelegramGlyph size={22} />
+      <TelegramPlane size={22} />
       {label}
     </a>
   );

@@ -170,7 +170,7 @@ export function FunnelClient({
         position: "relative",
         border: 0,
         padding: 0,
-        borderRadius: 18,
+        borderRadius: 22,
         overflow: "hidden",
         background: "#1a1a1a",
         cursor: target ? "pointer" : "default",
@@ -212,46 +212,43 @@ export function FunnelClient({
           position: "absolute",
           inset: "auto 0 0 0",
           height: "45%",
-          background: "linear-gradient(to top, rgba(0,0,0,.85), transparent)",
+          background: "linear-gradient(to top, rgba(0,0,0,.6), transparent)",
         }}
       />
+      {/* As on the big link pages: a link mark in the corner, the words along the bottom. */}
+      <svg
+        aria-hidden="true"
+        width="30"
+        height="30"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="#fff"
+        strokeWidth="2.2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        style={{ position: "absolute", top: 14, left: 14, filter: "drop-shadow(0 1px 3px rgba(0,0,0,.5))", pointerEvents: "none" }}
+      >
+        <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+        <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+      </svg>
       <span
         style={{
           position: "absolute",
-          left: 14,
-          right: 14,
+          left: 12,
+          right: 12,
           bottom: buttonOffset,
+          minHeight: buttonHeight - 28,
           display: "flex",
-          flexDirection: "column",
-          alignItems: "center",
-          gap: 10,
+          alignItems: "flex-end",
+          justifyContent: "center",
+          fontSize: 20,
+          fontWeight: 700,
+          color: "#fff",
+          textShadow: "0 1px 8px rgba(0,0,0,.6)",
+          pointerEvents: "none",
         }}
       >
-        <span
-          className="fnl-cta"
-          style={{
-            display: "inline-flex",
-            alignItems: "center",
-            justifyContent: "center",
-            gap: 10,
-            width: "100%",
-            height: buttonHeight,
-            boxSizing: "border-box",
-            padding: "0 18px",
-            borderRadius: 16,
-            background: "#1f2230",
-            color: "#fff",
-            fontSize: 18,
-            fontWeight: 700,
-            boxShadow: "0 10px 30px rgba(0,0,0,.45)",
-            position: "relative",
-            overflow: "hidden",
-          }}
-        >
-          <OnlyFansGlyph />
-          {label}
-          <span className="fnl-shine" />
-        </span>
+        {label}
       </span>
       <style>{`
         @keyframes fnl-ping { 0% { transform: scale(1); opacity: .9 } 80%, 100% { transform: scale(2.6); opacity: 0 } }
@@ -304,14 +301,5 @@ export function FunnelClient({
         </p>
       )}
     </div>
-  );
-}
-
-/** The OnlyFans mark, from the brand's own file. */
-function OnlyFansGlyph() {
-  return (
-    <svg width="22" height="22" viewBox="0 0 24 24" fill="#00AFF0" aria-hidden="true">
-      <path d="M24 4.003h-4.015c-3.45 0-5.3.197-6.748 1.957a7.996 7.996 0 1 0 2.103 9.211c3.182-.231 5.39-2.134 6.085-5.173 0 0-2.399.585-4.43 0 4.018-.777 6.333-3.037 7.005-5.995zM5.61 11.999A2.391 2.391 0 0 1 9.28 9.97a2.966 2.966 0 0 1 2.998-2.528h.008c-.92 1.778-1.407 3.352-1.998 5.263A2.392 2.392 0 0 1 5.61 12Zm2.386-7.996a7.996 7.996 0 1 0 7.996 7.996 7.996 7.996 0 0 0-7.996-7.996Zm0 10.394A2.399 2.399 0 1 1 10.395 12a2.396 2.396 0 0 1-2.399 2.398Z" />
-    </svg>
   );
 }
