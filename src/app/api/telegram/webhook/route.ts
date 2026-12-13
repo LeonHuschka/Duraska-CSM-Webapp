@@ -3,6 +3,8 @@ import { waitUntil } from "@vercel/functions";
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
   extractInstagramLinks,
+  extractInstagramShareLinks,
+  resolveInstagramShare,
   extractTikTokLinks,
   linkKey,
   resolveTikTokUrl,
@@ -516,10 +518,17 @@ async function handleMessage(req: Request, msg: TgMessage) {
   // Instagram reels and posts, and TikToks: a TikTok link makes a TikTok
   // job, though the model is never shown that it is one.
   const tiktoks = extractTikTokLinks(text);
-  const links = [
-    ...extractInstagramLinks(text),
-    ...(tiktoks.length ? await Promise.all(tiktoks.map(resolveTikTokUrl)) : []),
-  ];
+  // Share links from the app say nothing about the post until followed.
+  const shares = extractInstagramShareLinks(text);
+  const shared = shares.length ? await Promise.all(shares.map(resolveInstagramShare)) : [];
+  if (shared.some((u) => !u)) console.log("[telegram] instagram share link did not resolve", shared.filter((u) => !u).length);
+  const links = Array.from(
+    new Set([
+      ...extractInstagramLinks(text),
+      ...shared.filter((u): u is string => !!u),
+      ...(tiktoks.length ? await Promise.all(tiktoks.map(resolveTikTokUrl)) : []),
+    ])
+  );
   if (links.length === 0) {
     console.log("[telegram] no instagram or tiktok link in message");
     return;

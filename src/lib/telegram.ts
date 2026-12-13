@@ -546,6 +546,48 @@ export function extractInstagramLinks(text: string): string[] {
 }
 
 /**
+ * Share links from the Instagram app ("instagram.com/share/BA…",
+ * ".../share/reel/BA…", ".../share/p/BA…") carry no shortcode; Instagram
+ * redirects them to the post's own address.
+ */
+const IG_SHARE_RE = /https?:\/\/(?:www\.|m\.)?instagram\.com\/share\/(?:(?:reel|reels|p|tv)\/)?[A-Za-z0-9_-]+\/?/gi;
+
+export function extractInstagramShareLinks(text: string): string[] {
+  const out: string[] = [];
+  const re = new RegExp(IG_SHARE_RE.source, "gi");
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(text)) !== null) out.push(m[0]);
+  return Array.from(new Set(out));
+}
+
+/**
+ * A share link followed to the post's own address, in the form the other
+ * links are kept in; null when Instagram does not say where it goes. A
+ * browser user-agent gets the login page instead of the redirect, so this
+ * asks as a crawler, and follows a few hops (the first may only add a slash).
+ */
+export async function resolveInstagramShare(url: string): Promise<string | null> {
+  let at = url;
+  for (let hop = 0; hop < 4; hop++) {
+    try {
+      const res = await fetch(at, {
+        redirect: "manual",
+        signal: AbortSignal.timeout(8000),
+        headers: { "user-agent": CRAWLER_UA },
+      });
+      const to = res.headers.get("location");
+      if (!to) return null;
+      at = new URL(to, at).toString();
+    } catch {
+      return null;
+    }
+    const found = extractInstagramLinks(at)[0];
+    if (found) return found.split("?")[0];
+  }
+  return null;
+}
+
+/**
  * Normalised key for a link so the same reel shared in different forms
  * (with/without query string, /reel/ vs /p/) matches. Keyed on the
  * shortcode, which is the stable part.
