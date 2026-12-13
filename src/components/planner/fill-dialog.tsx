@@ -21,9 +21,10 @@ export type FillSource = {
   plannedCuts: Set<string | null>;
 };
 
-/** The shares the repost setting offers, in percent of the free times. */
-export const REPOST_SHARES = [0, 10, 20, 30, 50, 75, 100];
-const REPOST_DEFAULT = 20;
+/** How many reposts, and how many takes of one reel, a fill plans. 0 takes per reel = no limit. */
+export type FillRules = { reposts: number; perReel: number };
+const RULES_DEFAULT: FillRules = { reposts: 2, perReel: 0 };
+const PER_REEL_MAX = 9;
 
 type Reel = { id: string; takes: PlannerCut[]; lift: number; newest: string };
 
@@ -42,15 +43,15 @@ function reelsOf(takes: PlannerCut[]): Reel[] {
 }
 
 /**
- * Free times → takes. `repostShare` percent of the times go to reels that
- * already ran on this account (another take of it if one is unused, else
- * the same take again), the rest to reels new to it. Spread evenly: at 30 %
- * every third or fourth time is a repost. A repost time with no repost that
- * fits takes a new reel; a new time never takes a repost, so the share is
- * an upper bound. Best reels first, and a reel waits two days between its
- * takes on this account.
+ * Free times → takes. `reposts` of them go to reels that already ran on
+ * this account (another take of it if one is unused, else the same take
+ * again), spread evenly over the range; the rest go to reels new to it.
+ * When no repost fits a repost time the next time tries again; a time
+ * left over takes a new reel, so `reposts` is an upper bound. No reel gets
+ * more than `perReel` takes in one fill (0 = no limit). Best reels first,
+ * and a reel waits two days between its takes on this account.
  */
-export function planFill({ slots, cuts, posts, plannedCuts }: FillSource, repostShare: number): FillItem[] {
+export function planFill({ slots, cuts, posts, plannedCuts }: FillSource, rules: FillRules): FillItem[] {
   const open = cuts.filter((c) => !c.queued && !plannedCuts.has(c.id));
   const fresh = reelsOf(open.filter((c) => c.reelPostedHere === 0 && c.usedOn.length === 0));
   const again = reelsOf(open.filter((c) => c.reelPostedHere > 0 && (c.usedOn.length === 0 || c.postedHere)));
@@ -60,21 +61,31 @@ export function planFill({ slots, cuts, posts, plannedCuts }: FillSource, repost
     if (!p.requestId || p.publishState === "failed") continue;
     timesOf.set(p.requestId, [...(timesOf.get(p.requestId) ?? []), new Date(p.at).getTime()]);
   }
+  const taken = new Map<string, number>();
   const pick = (pool: Reel[], t: number) =>
-    pool.find((r) => r.takes.length > 0 && (timesOf.get(r.id) ?? []).every((x) => Math.abs(x - t) >= SAME_REEL_GAP_MS));
+    pool.find(
+      (r) =>
+        r.takes.length > 0 &&
+        (rules.perReel <= 0 || (taken.get(r.id) ?? 0) < rules.perReel) &&
+        (timesOf.get(r.id) ?? []).every((x) => Math.abs(x - t) >= SAME_REEL_GAP_MS)
+    );
 
-  const share = Math.min(100, Math.max(0, repostShare)) / 100;
+  const sorted = [...slots].sort((a, b) => a.getTime() - b.getTime());
+  const want = Math.min(Math.max(0, rules.reposts), sorted.length);
+  let placed = 0;
   const out: FillItem[] = [];
-  [...slots]
-    .sort((a, b) => a.getTime() - b.getTime())
-    .forEach((slot, i) => {
-      const t = slot.getTime();
-      const wantsRepost = Math.floor((i + 1) * share + 1e-9) > Math.floor(i * share + 1e-9);
-      const reel = wantsRepost ? pick(again, t) ?? pick(fresh, t) : pick(fresh, t);
-      if (!reel) return;
-      out.push({ cut: reel.takes.shift()!, at: slot, repost: again.includes(reel) });
-      timesOf.set(reel.id, [...(timesOf.get(reel.id) ?? []), t]);
-    });
+  sorted.forEach((slot, i) => {
+    const t = slot.getTime();
+    // Due by this time on an even spread, counting the ones already placed.
+    const wantsRepost = placed < want && Math.floor(((i + 1) * want) / sorted.length) > placed;
+    const repost = wantsRepost ? pick(again, t) : undefined;
+    const reel = repost ?? pick(fresh, t);
+    if (!reel) return;
+    if (repost) placed++;
+    out.push({ cut: reel.takes.shift()!, at: slot, repost: !!repost });
+    taken.set(reel.id, (taken.get(reel.id) ?? 0) + 1);
+    timesOf.set(reel.id, [...(timesOf.get(reel.id) ?? []), t]);
+  });
   return out;
 }
 
@@ -95,24 +106,30 @@ export function FillDialog({
 }) {
   const [list, setList] = useState<FillItem[]>([]);
   const [caption, setCaption] = useState("");
-  const [share, setShare] = useState(REPOST_DEFAULT);
+  const [rules, setRules] = useState<FillRules>(RULES_DEFAULT);
   const captionBox = useRef<HTMLTextAreaElement>(null);
   const [busy, start] = useTransition();
-  const shareKey = `fill-repost-share:${accountId}`;
+  const rulesKey = `fill-rules:${accountId}`;
   useEffect(() => {
     if (!source) return;
-    const saved = Number(window.localStorage.getItem(shareKey));
-    const s = REPOST_SHARES.includes(saved) && window.localStorage.getItem(shareKey) !== null ? saved : REPOST_DEFAULT;
-    setShare(s);
-    setList(planFill(source, s));
+    let r = RULES_DEFAULT;
+    try {
+      const saved = JSON.parse(window.localStorage.getItem(rulesKey) ?? "null");
+      if (Number.isInteger(saved?.reposts) && Number.isInteger(saved?.perReel)) r = saved;
+    } catch {}
+    setRules(r);
+    setList(planFill(source, r));
     setCaption(lastCaption ?? "");
-  }, [source, lastCaption, shareKey]);
+  }, [source, lastCaption, rulesKey]);
   if (!source) return null;
 
-  const changeShare = (s: number) => {
-    setShare(s);
-    window.localStorage.setItem(shareKey, String(s));
-    setList(planFill(source, s));
+  const changeRules = (patch: Partial<FillRules>) => {
+    const r = { ...rules, ...patch };
+    r.reposts = Math.min(Math.max(0, r.reposts), source.slots.length);
+    r.perReel = Math.min(Math.max(0, r.perReel), PER_REEL_MAX);
+    setRules(r);
+    window.localStorage.setItem(rulesKey, JSON.stringify(r));
+    setList(planFill(source, r));
   };
   const reposts = list.filter((i) => i.repost).length;
 
@@ -140,33 +157,29 @@ export function FillDialog({
             Best-performing reels first, two days between takes of one reel. Take out what you do not want.
           </p>
         </DialogHeader>
-        <div className="space-y-1.5 border-b border-border/50 px-5 py-3">
-          <div className="flex items-center justify-between gap-3">
-            <span className="text-xs font-medium">Reposts</span>
-            <span className="text-[11px] text-muted-foreground">
-              {reposts} of {list.length} time{list.length === 1 ? "" : "s"} · {source.slots.length} free
-            </span>
-          </div>
-          <div className="flex flex-wrap gap-1">
-            {REPOST_SHARES.map((s) => (
-              <button
-                key={s}
-                type="button"
-                disabled={busy}
-                onClick={() => changeShare(s)}
-                className={`rounded-md border px-2 py-1 text-[11px] font-semibold tabular-nums ${
-                  s === share
-                    ? "border-primary bg-primary/15 text-foreground"
-                    : "border-border/50 text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                {s}%
-              </button>
-            ))}
-          </div>
+        <div className="space-y-2 border-b border-border/50 px-5 py-3">
+          <Stepper
+            label="Reposts"
+            hint={`Reels that already ran on this account — another take if one is unused, else the same take again · ${reposts} planned`}
+            value={rules.reposts}
+            shown={String(rules.reposts)}
+            min={0}
+            max={source.slots.length}
+            busy={busy}
+            onChange={(v) => changeRules({ reposts: v })}
+          />
+          <Stepper
+            label="Takes per reel"
+            hint="The most takes of one reel in this fill, new or repost"
+            value={rules.perReel}
+            shown={rules.perReel === 0 ? "any" : String(rules.perReel)}
+            min={0}
+            max={PER_REEL_MAX}
+            busy={busy}
+            onChange={(v) => changeRules({ perReel: v })}
+          />
           <p className="text-[11px] text-muted-foreground">
-            Share of the free times for reels that already ran on this account — another take of it if one is unused, else the
-            same take again. The rest go to reels new to it. Changing it plans the list again.
+            {list.length} of {source.slots.length} free time{source.slots.length === 1 ? "" : "s"} filled · changing a number plans the list again
           </p>
         </div>
         <div className="max-h-[50vh] space-y-1.5 overflow-y-auto p-4">
@@ -238,5 +251,46 @@ export function FillDialog({
         </div>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** A number with minus and plus. */
+function Stepper({
+  label,
+  hint,
+  value,
+  shown,
+  min,
+  max,
+  busy,
+  onChange,
+}: {
+  label: string;
+  hint: string;
+  value: number;
+  shown: string;
+  min: number;
+  max: number;
+  busy: boolean;
+  onChange: (v: number) => void;
+}) {
+  const btn =
+    "flex h-7 w-7 items-center justify-center rounded-md border border-border/50 text-sm font-semibold text-muted-foreground hover:text-foreground disabled:opacity-30";
+  return (
+    <div className="flex items-center gap-3">
+      <div className="min-w-0 flex-1">
+        <p className="text-xs font-medium">{label}</p>
+        <p className="text-[11px] text-muted-foreground">{hint}</p>
+      </div>
+      <div className="flex shrink-0 items-center gap-1.5">
+        <button type="button" className={btn} disabled={busy || value <= min} onClick={() => onChange(value - 1)} aria-label={`Fewer ${label.toLowerCase()}`}>
+          −
+        </button>
+        <span className="w-9 text-center text-sm font-semibold tabular-nums">{shown}</span>
+        <button type="button" className={btn} disabled={busy || value >= max} onClick={() => onChange(value + 1)} aria-label={`More ${label.toLowerCase()}`}>
+          +
+        </button>
+      </div>
+    </div>
   );
 }
