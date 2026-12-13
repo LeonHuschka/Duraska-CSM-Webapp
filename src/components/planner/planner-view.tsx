@@ -203,11 +203,12 @@ export function PlannerView({
   // One tile per reel: its newest shown take on top, with how many it has.
   const reels = useMemo(() => {
     const isFree = (c: PlannerCut) => c.usedOn.length === 0 && !c.postedHere && !c.queued && !plannedCuts.has(c.id);
-    const total = new Map<string, { all: number; free: number }>();
+    const total = new Map<string, { all: number; free: number; planned: number }>();
     for (const c of cuts) {
-      const t = total.get(c.requestId) ?? { all: 0, free: 0 };
+      const t = total.get(c.requestId) ?? { all: 0, free: 0, planned: 0 };
       t.all++;
       if (isFree(c)) t.free++;
+      if (plannedCuts.has(c.id) || c.queued) t.planned++;
       total.set(c.requestId, t);
     }
     const byReel = new Map<string, PlannerCut[]>();
@@ -521,6 +522,7 @@ export function PlannerView({
                     title={r.title}
                     all={r.all}
                     free={r.free}
+                    planned={r.planned}
                     postedHere={r.cover.reelPostedHere}
                     draggable={canPlan}
                     onDragStart={() => setDrag({ kind: "cut", id: r.cover.id })}
@@ -777,6 +779,7 @@ function ReelTile({
   title,
   all,
   free,
+  planned,
   postedHere,
   draggable,
   onDragStart,
@@ -787,6 +790,8 @@ function ReelTile({
   title: string;
   all: number;
   free: number;
+  /** Takes of it planned for auto-posting, here or on another account. */
+  planned: number;
   /** Takes of it already out on this account. */
   postedHere: number;
   draggable: boolean;
@@ -819,12 +824,25 @@ function ReelTile({
       <span className="absolute right-1 top-1 rounded bg-black/75 px-1.5 py-0.5 text-[10px] font-semibold text-white">
         {all} take{all === 1 ? "" : "s"}
       </span>
-      {postedHere > 0 && (
-        <span
-          className="absolute left-1 top-1 rounded bg-amber-500/90 px-1.5 py-0.5 text-[10px] font-semibold text-black"
-          title={`${postedHere} take${postedHere === 1 ? "" : "s"} of this reel already posted on this account`}
-        >
-          {postedHere}× here
+      {(postedHere > 0 || planned > 0) && (
+        <span className="absolute left-1 top-1 flex flex-col items-start gap-0.5">
+          {postedHere > 0 && (
+            <span
+              className="rounded bg-amber-500/90 px-1.5 py-0.5 text-[10px] font-semibold text-black"
+              title={`${postedHere} take${postedHere === 1 ? "" : "s"} of this reel already posted on this account`}
+            >
+              {postedHere}× here
+            </span>
+          )}
+          {planned > 0 && (
+            <span
+              className="flex items-center gap-0.5 rounded bg-sky-500/90 px-1.5 py-0.5 text-[10px] font-semibold text-white"
+              title={`${planned} take${planned === 1 ? "" : "s"} of this reel planned to go out`}
+            >
+              <Clock className="h-2.5 w-2.5" />
+              {planned} planned
+            </span>
+          )}
         </span>
       )}
       <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 to-transparent p-1.5 pt-6">
@@ -883,10 +901,11 @@ function CutTile({
       </div>
       {(planned || cut.postedHere || cut.usedOn.length > 0) && (
         <span
-          className={`absolute left-1 top-1 rounded px-1 py-0.5 text-[9px] font-semibold ${
+          className={`absolute left-1 top-1 flex items-center gap-0.5 rounded px-1 py-0.5 text-[9px] font-semibold ${
             planned ? "bg-sky-500/90 text-white" : cut.postedHere ? "bg-amber-500/90 text-black" : "bg-black/70 text-white/80"
           }`}
         >
+          {planned && <Clock className="h-2.5 w-2.5" />}
           {planned ? "Planned" : cut.postedHere ? "Posted here" : "Used"}
         </span>
       )}
