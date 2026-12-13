@@ -68,8 +68,7 @@ export default async function OpenPage({
         coverPos={page.cover_pos ?? 50}
         igAvatar={avatar ? `${pictureUrl(base, "ig", avatar)}&s=${encodeURIComponent(page.link)}` : null}
         tiktok={page.tiktok_url}
-      telegram={page.telegram_url ? { base, slug: page.link } : null}
-        gallery={gallery}
+        telegram={page.telegram_url ? { base, slug: page.link } : null}
       >
         <GateClient
           base={base}

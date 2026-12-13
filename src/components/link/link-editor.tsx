@@ -652,7 +652,6 @@ export function LinkEditor({
                   fade={f.fade_height}
                   telegram={f.telegram_url ? { href: "#" } : null}
                   tiktok={f.tiktok_url ? "#" : null}
-                  gallery={shots.map((x) => x.url)}
                   preview
                 >
                   <GateClient base={base} slug={f.slug || "ig"} copy={gateCopy(lang)} breakout={f.breakout} preview />
@@ -804,7 +803,7 @@ function GalleryField({
         <div>
           <p className="text-xs font-medium">Gallery</p>
           <p className="text-[11px] text-muted-foreground">
-            Square pictures in a row under the card, on both pages · up to {GALLERY_MAX} · the arrows set the order, 1 is first · Instagram sees page 1, so keep them safe for work
+            Square pictures in a row under the card, on page 2 only · up to {GALLERY_MAX} · the arrows set the order, 1 is first
           </p>
         </div>
         <input
