@@ -34,7 +34,7 @@ import {
 } from "@/app/(app)/planner/[accountId]/actions";
 import { PostEditor, type EditorTarget } from "@/components/planner/post-editor";
 import { FeedComposer } from "@/components/planner/feed-composer";
-import { FillDialog, planFill, type FillItem } from "@/components/planner/fill-dialog";
+import { FillDialog, type FillSource } from "@/components/planner/fill-dialog";
 import {
   addDays,
   addMonths,
@@ -169,7 +169,7 @@ export function PlannerView({
   /** The reel whose takes are open in the vault; null shows one tile per reel. */
   const [openReel, setOpenReel] = useState<string | null>(null);
   const [composer, setComposer] = useState<Date | null>(null);
-  const [fill, setFill] = useState<FillItem[] | null>(null);
+  const [fill, setFill] = useState<FillSource | null>(null);
 
   // The researched posting times; Friday and Saturday shift theirs.
   const times = postingTimes(account.perDay);
@@ -355,13 +355,8 @@ export function PlannerView({
   // ── Fill free times ──
   const startFill = () => {
     const slots = days.flatMap((d) => freeTimes(d));
-    const plan = planFill({ slots, cuts, posts, plannedCuts });
-    if (!plan.length) {
-      return void toast.error(
-        slots.length ? "No unused takes left that keep two days between takes of one reel" : "No free times left in this range"
-      );
-    }
-    setFill(plan);
+    if (!slots.length) return void toast.error("No free times left in this range");
+    setFill({ slots, cuts, posts, plannedCuts });
   };
 
   return (
@@ -766,7 +761,7 @@ export function PlannerView({
       />
       <FillDialog
         accountId={account.id}
-        items={fill}
+        source={fill}
         tz={tz}
         lastCaption={lastCaption}
         onClose={() => setFill(null)}
