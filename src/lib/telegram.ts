@@ -319,6 +319,16 @@ export async function messageExists(chatId: number | string, messageId: number):
   return res.ok || !/not found/i.test(res.error ?? "");
 }
 
+/** Whether the message is the bot's own: only those it can edit. Takes its buttons off. */
+export async function isOwnMessage(chatId: number | string, messageId: number): Promise<boolean> {
+  const res = await call("editMessageReplyMarkup", {
+    chat_id: chatId,
+    message_id: messageId,
+    reply_markup: { inline_keyboard: [] },
+  });
+  return res.ok || /not modified/i.test(res.error ?? "");
+}
+
 /** Pin a message in its chat, quietly. Needs the bot to be an admin who may pin. */
 export async function pinChatMessage(opts: { chat_id: number | string; message_id: number }) {
   return call("pinChatMessage", { ...opts, disable_notification: true });

@@ -3,14 +3,16 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getActivePersonaId } from "@/lib/persona";
 import { postShootList, refreshShootList } from "@/lib/shoot-list";
-import { setMyCommands } from "@/lib/telegram";
+import { deleteMessage, isOwnMessage, setMyCommands } from "@/lib/telegram";
 
 /**
  * Today's SHOOTING list, drawn again in its message — for when the way it
  * reads changed after it went out. Opened in a browser signed in as an
  * owner or manager. `?new=1` picks the reels anew and posts a fresh
  * message instead, like `/list` in the topic. `?commands=1` publishes the
- * bot's "/" menu.
+ * bot's "/" menu. `?drop=<message id>` deletes a winner message left
+ * behind in the topic — only one of the bot's own, and not the list or a
+ * winner message it still keeps up to date.
  */
 export const dynamic = "force-dynamic";
 
@@ -33,6 +35,20 @@ export async function GET(req: Request) {
   const admin = createAdminClient();
   if (new URL(req.url).searchParams.get("commands") === "1") {
     const res = await setMyCommands();
+    return NextResponse.json({ ok: res.ok, error: res.error ?? null });
+  }
+  const drop = Number(new URL(req.url).searchParams.get("drop"));
+  if (drop > 0) {
+    const { data: cfg } = await admin
+      .from("telegram_config")
+      .select("chat_id, shoot_list_message_id, shoot_trial_messages")
+      .eq("persona_id", personaId)
+      .maybeSingle();
+    if (!cfg?.chat_id) return NextResponse.json({ error: "no SHOOTING topic" }, { status: 400 });
+    const kept = [Number(cfg.shoot_list_message_id), ...Object.values((cfg.shoot_trial_messages ?? {}) as Record<string, number>).map(Number)];
+    if (kept.includes(drop)) return NextResponse.json({ error: "that message is still in use" }, { status: 400 });
+    if (!(await isOwnMessage(cfg.chat_id, drop))) return NextResponse.json({ error: "not a message of the bot" }, { status: 400 });
+    const res = await deleteMessage({ chat_id: cfg.chat_id, message_id: drop });
     return NextResponse.json({ ok: res.ok, error: res.error ?? null });
   }
   if (new URL(req.url).searchParams.get("new") === "1") {
