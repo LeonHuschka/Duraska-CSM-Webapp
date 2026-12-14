@@ -265,9 +265,14 @@ async function refreshTrialMessages(db: Db, personaId: string, thread: Thread, o
         map[m.trialId] = Number(id);
         continue;
       }
+      console.warn("[shoot-list] winner message not edited, sent anew:", m.trialId, res.error);
     }
     const sent = await sendMessage({ ...thread, text: m.text, keyboard: m.keyboard, disable_notification: true });
-    if (sent.ok && sent.result) map[m.trialId] = sent.result.message_id;
+    if (sent.ok && sent.result) {
+      map[m.trialId] = sent.result.message_id;
+      // The one it replaces goes, or the winner stands twice in the topic.
+      if (id) await deleteMessage({ chat_id: thread.chat_id, message_id: Number(id) });
+    } else if (id) map[m.trialId] = Number(id);
   }
   for (const [trialId, id] of Object.entries(old)) {
     if (!map[trialId]) await deleteMessage({ chat_id: thread.chat_id, message_id: Number(id) });
