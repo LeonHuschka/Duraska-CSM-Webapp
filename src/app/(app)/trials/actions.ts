@@ -931,3 +931,22 @@ export async function linkReel(input: { trialId: string; dimension: Dimension; r
   await shootListOf(input.trialId);
   return { error: null };
 }
+
+/**
+ * The reel out of its box again — put in by mistake. The box is empty as
+ * before; the reel itself, its takes and cuts, stay in the vault as they are.
+ */
+export async function unlinkReel(cellId: string) {
+  const supabase = await createClient();
+  const cell = await staffCell(supabase, cellId);
+  if (!cell) return { error: "Not allowed" };
+  if (!cell.request_id) return { error: "There is no reel in this box" };
+  const { error } = await supabase
+    .from("trial_cells")
+    .update({ request_id: null, finished_at: null, requested_at: null, winner: false, updated_at: new Date().toISOString() })
+    .eq("id", cellId);
+  if (error) return { error: error.message };
+  touch(cell.trial_id);
+  await shootListOf(cell.trial_id);
+  return { error: null };
+}

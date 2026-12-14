@@ -5,7 +5,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, us
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { toast } from "sonner";
-import { ArrowLeft, ArrowRightLeft, ArrowUpRight, Check, Eye, Film, Loader2, Minus, Play, Plus, Send, Trash2, Trophy, Upload } from "lucide-react";
+import { ArrowLeft, ArrowRightLeft, ArrowUpRight, Check, Eye, Film, Loader2, Minus, Play, Plus, Send, Trash2, Trophy, Undo2, Upload } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -28,6 +28,7 @@ import {
   archiveTrial,
   moveCell,
   removeCell,
+  unlinkReel,
   reorderCell,
   requestCell,
   setDefaultReshoots,
@@ -891,6 +892,11 @@ function MoveMenu({
         {empty && (
           <DropdownMenuItem onClick={() => setLinking(true)}>
             <Film className="mr-1.5 h-3.5 w-3.5" /> Put a reel shot already here
+          </DropdownMenuItem>
+        )}
+        {c.requestId && !empty && (
+          <DropdownMenuItem onClick={() => run(() => unlinkReel(c.id), `${c.title ?? "The reel"} taken out — it stays in the vault`)}>
+            <Undo2 className="mr-1.5 h-3.5 w-3.5" /> Take {c.title ?? "the reel"} out of this box
           </DropdownMenuItem>
         )}
       </DropdownMenuContent>
