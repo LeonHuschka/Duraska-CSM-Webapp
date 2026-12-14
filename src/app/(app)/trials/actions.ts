@@ -13,6 +13,8 @@ import {
   decideTrial,
   dimsOf,
   ensureTrial,
+  MAX_RUNNING,
+  roomToRun,
   loadTrial,
   notifyTrial,
   storeOutlierVideo,
@@ -102,8 +104,12 @@ export async function createTrial(input: { accountId: string; shortcode: string;
   if (decision.kind === "family") {
     return { error: `This reel is already in Trial-Maxxing (${decision.why})`, id: decision.trialId };
   }
-  // Added by hand in the hub, it runs straight away beside the running one.
+  // Added by hand in the hub, it runs straight away beside the running one —
+  // as long as fewer than MAX_RUNNING run.
   const open = decision.kind === "open" || !!input.start;
+  if (decision.kind !== "open" && input.start && !(await roomToRun(supabase, personaId))) {
+    return { error: `${MAX_RUNNING} Trial-Maxxings run already — pause or stop one first`, id: null };
+  }
   const res = await ensureTrial(supabase, {
     status: open ? "active" : "proposed",
     replacesTrialId: open ? null : decision.currentId,
@@ -376,6 +382,9 @@ export async function pauseTrial(trialId: string, paused: boolean) {
   const personaId = await requireActivePersonaId();
   const me = await who(supabase, personaId);
   if (!me?.staff) return { error: "Only owners and managers can pause a trial" };
+  if (!paused && !(await roomToRun(supabase, personaId))) {
+    return { error: `${MAX_RUNNING} Trial-Maxxings run already — pause or stop one first` };
+  }
   const { data, error } = await supabase
     .from("trials")
     .update({ status: paused ? "paused" : "active", updated_at: new Date().toISOString() })

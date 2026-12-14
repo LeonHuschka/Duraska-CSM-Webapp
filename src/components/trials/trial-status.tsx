@@ -44,7 +44,7 @@ export function TrialStatus({
   if (status === "proposed") {
     return (
       <div className="mx-auto max-w-5xl rounded-2xl border border-amber-400/40 bg-amber-400/10 p-4">
-        <p className="text-sm font-semibold">Proposed: replace the running Trial-Maxxing on this account</p>
+        <p className="text-sm font-semibold">Proposed: take the place of a running Trial-Maxxing</p>
         <p className="mt-1 text-xs text-muted-foreground">
           {replaces ? (
             <>

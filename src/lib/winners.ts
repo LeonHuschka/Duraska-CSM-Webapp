@@ -4,7 +4,7 @@ import type { Database } from "@/lib/types/database";
 import { accountLabel } from "@/lib/account-analytics";
 import { downloadVideo, resolveFacebookVideoUrl, resolveVideoUrl } from "@/lib/inspo-video";
 import { deleteMessage, sendMessage, sendPhoto, sendVideo } from "@/lib/telegram";
-import { APP_URL, decideTrial, ensureTrial, notifyProposal } from "@/lib/trials";
+import { APP_URL, decideTrial, ensureTrial, MAX_RUNNING, notifyProposal } from "@/lib/trials";
 
 /**
  * Winners: a reel on one of our accounts that took off.
@@ -213,6 +213,7 @@ export async function announceWinners(
       model: cfg.model_username,
       postedAt: opts.includeOld ? c.reel.posted_at : null,
       trial: decision.kind,
+      full: decision.kind === "propose" || decision.kind === "busy" ? !!decision.full : false,
     });
     const buttons =
       trialId && decision.kind !== "propose"
@@ -310,6 +311,8 @@ function message(x: {
   postedAt?: string | null;
   /** What became of its Trial-Maxxing. */
   trial?: "open" | "family" | "propose" | "busy";
+  /** Busy or proposed because MAX_RUNNING trials run, not because of the account. */
+  full?: boolean;
 }): string {
   const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   const nf = new Intl.NumberFormat("de-DE");
@@ -324,9 +327,13 @@ function message(x: {
     x.trial === "family"
       ? `Same reel as one already in Trial-Maxxing — no new trial for it.`
       : x.trial === "busy"
-        ? `This account already runs a Trial-Maxxing on a reel at least as big — no new trial.`
+        ? x.full
+          ? `${MAX_RUNNING} Trial-Maxxings run already, all at least as big — no new trial.`
+          : `This account already runs a Trial-Maxxing on a reel at least as big — no new trial.`
         : x.trial === "propose"
-          ? `Bigger than the Trial-Maxxing running on this account — the choice is under that trial's post.`
+          ? x.full
+            ? `${MAX_RUNNING} Trial-Maxxings run already, and this one is bigger than the smallest — the choice is under that trial's post.`
+            : `Bigger than the Trial-Maxxing running on this account — the choice is under that trial's post.`
           : `${at ? `${at}, ` : ""}this one hit — start shooting new versions of it following the Trial-Maxxing 💃🏻`,
   ];
   if (x.url) lines.push(`🔗 Link: ${esc(x.url)}`);

@@ -658,26 +658,39 @@ export async function notifyTrial(trialId: string, kind: "round" | "done") {
   }
 }
 
-/* ─── One reel, one trial; one trial per account ─────────────────────────────
+/* ─── One reel, one trial; one trial per account; three at once ──────────────
  *
  * A reel goes into Trial-Maxxing once, ever: not again when it goes viral on
  * a second account, and not when one of its reshoots goes viral. An account
- * runs one trial at a time. A later winner that is clearly bigger than the
- * running trial is proposed in its place, and the team decides in Telegram.
+ * runs one trial at a time, and no more than MAX_RUNNING run at all. A later
+ * winner that is clearly bigger than the running trial — when all of them
+ * run, the smallest — is proposed in its place, and the team decides in
+ * Telegram.
  */
 
 /** How much bigger a new winner must be before it is offered in place of the running trial. */
 export const REPLACE_FACTOR = 1.5;
+
+/** At most this many Trial-Maxxings run at once, across her accounts: more is more than she shoots. */
+export const MAX_RUNNING = 3;
+
+const isRunning = (t: { status: string; phase: string | null }) => t.status === "active" && t.phase !== "done";
+
+/** Whether another Trial-Maxxing may start now, or MAX_RUNNING run already. */
+export async function roomToRun(supabase: Sb, personaId: string): Promise<boolean> {
+  const { data } = await supabase.from("trials").select("status, phase").eq("persona_id", personaId).eq("status", "active");
+  return (data ?? []).filter(isRunning).length < MAX_RUNNING;
+}
 
 export type TrialDecision =
   /** The reel is already in (or was): same post, same job, one of its reshoots, or the same video elsewhere. */
   | { kind: "family"; trialId: string; why: string }
   /** The account has no trial running. */
   | { kind: "open" }
-  /** The account runs a trial, and this one is clearly bigger. */
-  | { kind: "propose"; currentId: string; currentViews: number }
-  /** The account runs a trial at least as big. */
-  | { kind: "busy"; currentId: string; currentViews: number };
+  /** The account runs a trial — or MAX_RUNNING do — and this one is clearly bigger than it (the smallest of them). */
+  | { kind: "propose"; currentId: string; currentViews: number; full?: boolean }
+  /** The account runs a trial at least as big — or MAX_RUNNING do, and the smallest of them is. */
+  | { kind: "busy"; currentId: string; currentViews: number; full?: boolean };
 
 export async function decideTrial(
   supabase: Sb,
@@ -693,7 +706,7 @@ export async function decideTrial(
 ): Promise<TrialDecision> {
   const { data: trials } = await supabase
     .from("trials")
-    .select("id, account_id, shortcode, source_request_id, cover_path, caption, status, views, created_at")
+    .select("id, account_id, shortcode, source_request_id, cover_path, caption, status, phase, views, created_at")
     .eq("persona_id", input.personaId)
     .order("created_at", { ascending: false });
   const all = trials ?? [];
@@ -717,7 +730,18 @@ export async function decideTrial(
   // One trial per account. A pending proposal counts as running: a third
   // winner has to beat that one too.
   const running = all.filter((t) => t.account_id === input.accountId && (t.status === "active" || t.status === "proposed"));
-  if (running.length === 0) return { kind: "open" };
+  if (running.length === 0) {
+    // A free account, but MAX_RUNNING already run: it has to beat the smallest of them.
+    const onNow = all.filter(isRunning);
+    if (onNow.length < MAX_RUNNING) return { kind: "open" };
+    let smallest = { id: onNow[0].id, views: Infinity };
+    for (const t of onNow) {
+      const v = await latestViews(supabase, t.account_id ?? "", t.shortcode, t.views);
+      if (v < smallest.views) smallest = { id: t.id, views: v };
+    }
+    const kind = Number(input.views ?? 0) >= REPLACE_FACTOR * smallest.views ? "propose" : "busy";
+    return { kind, currentId: smallest.id, currentViews: smallest.views, full: true };
+  }
   let biggest = { id: running[0].id, views: 0 };
   for (const t of running) {
     const v = await latestViews(supabase, input.accountId, t.shortcode, t.views);
@@ -846,7 +870,9 @@ export async function notifyProposal(proposedId: string) {
     const oldViews = await latestViews(admin, old.account_id ?? "", old.shortcode, old.views);
     const lines = [
       `⚡️ <b>Bigger winner on ${esc(acc)}</b>`,
-      `${nf.format(Number(t.views ?? 0))} plays — the running Trial-Maxxing has ${nf.format(oldViews)}.`,
+      old.account_id === t.account_id
+        ? `${nf.format(Number(t.views ?? 0))} plays — the running Trial-Maxxing has ${nf.format(oldViews)}.`
+        : `${nf.format(Number(t.views ?? 0))} plays — ${MAX_RUNNING} Trial-Maxxings run already, the smallest has ${nf.format(oldViews)}.`,
       ``,
       `Should the new one take over? What is already shot of the old one stays in editing and the vault and gets posted as normal.`,
     ];
@@ -884,6 +910,10 @@ export async function decideProposal(supabase: Sb, proposedId: string, replace: 
   }
   if (t.replaces_trial_id) {
     const { data: old } = await supabase.from("trials").select("id, status").eq("id", t.replaces_trial_id).maybeSingle();
+    // The one it was to replace stopped meanwhile: it may start only if there is room.
+    if ((!old || old.status !== "active") && !(await roomToRun(supabase, t.persona_id))) {
+      return { error: `${MAX_RUNNING} Trial-Maxxings run already — stop one first` };
+    }
     if (old && old.status === "active") {
       await supabase
         .from("trials")
@@ -911,6 +941,15 @@ export async function decideProposal(supabase: Sb, proposedId: string, replace: 
         }
       }
     }
+  }
+  // Any other proposal for the same place is moot now.
+  if (t.replaces_trial_id) {
+    await supabase
+      .from("trials")
+      .update({ status: "dismissed", status_note: "Another winner took its place", updated_at: now })
+      .eq("replaces_trial_id", t.replaces_trial_id)
+      .eq("status", "proposed")
+      .neq("id", t.id);
   }
   // Any other proposal for the account is moot now.
   if (t.account_id) {
