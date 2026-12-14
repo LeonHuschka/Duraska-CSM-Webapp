@@ -5,6 +5,7 @@ import type { Database } from "@/lib/types/database";
 import { accountLabel } from "@/lib/account-analytics";
 import { sendMessage } from "@/lib/telegram";
 import {
+  IgApiError,
   containerStatus,
   createFeedContainer,
   createReelContainer,
@@ -29,12 +30,13 @@ import {
  * A run that dies halfway leaves a state the next run picks up: an
  * unfinished upload is checked again, and a publish whose answer got lost
  * is looked up instead of asked for twice — a reel must never go out twice.
- * Failures are retried twice, then the post stays "failed" in the planner
- * and the account's topic hears about it.
+ * A failure is not tried again by itself — repeated attempts look like
+ * spam to Instagram. The post stays "failed" in the planner with the step
+ * it failed at and Meta's error code, the account's topic hears about it,
+ * and a person retries it.
  */
 type Db = SupabaseClient<Database>;
 
-const MAX_ATTEMPTS = 3;
 /** Instagram gives up on a container after a day; we much sooner. */
 const UPLOAD_TIMEOUT_MS = 30 * 60_000;
 /** Due a little early is fine — the timer runs every five minutes. */
@@ -82,6 +84,8 @@ async function publishOne(supabase: Db, slot: Slot, deadline: number): Promise<P
   // How far this run got: an error after publish was asked for must not
   // put the post back in the queue — it may well be live.
   let phase: "upload" | "publish" = slot.publish_state === "publishing" ? "publish" : "upload";
+  // Which call was running, for the record when one fails.
+  let step = phase === "publish" ? "checking the publish" : "creating the upload";
   try {
     let s = slot;
     if (!s.publish_state || s.publish_state === "queued") {
@@ -104,7 +108,7 @@ async function publishOne(supabase: Db, slot: Slot, deadline: number): Promise<P
       if (s.media_kind === "image" || s.media_kind === "carousel") {
         const paths = s.media_paths ?? [];
         const urls = await signedPaths(supabase, paths);
-        if (!urls) return fail(supabase, s, "A picture or video of the post is gone", true);
+        if (!urls) return fail(supabase, s, "A picture or video of the post is gone");
         container = await createFeedContainer(conn.ig_user_id, conn.access_token, {
           items: urls.map((url, i) => ({ url, video: isVideoPath(paths[i]) })),
           caption: s.caption,
@@ -112,7 +116,7 @@ async function publishOne(supabase: Db, slot: Slot, deadline: number): Promise<P
         });
       } else {
         const videoUrl = await signedVideo(supabase, s.asset_id);
-        if (!videoUrl) return fail(supabase, s, "The video is gone from the vault", true);
+        if (!videoUrl) return fail(supabase, s, "The video is gone from the vault");
         container = await createReelContainer(conn.ig_user_id, conn.access_token, {
           videoUrl,
           caption: s.caption,
@@ -128,6 +132,7 @@ async function publishOne(supabase: Db, slot: Slot, deadline: number): Promise<P
 
     // Processing: ask every few seconds while this run has time.
     if (s.publish_state === "uploading") {
+      step = "checking the upload";
       for (;;) {
         const st = await containerStatus(s.ig_container_id, conn.access_token);
         if (st.code === "FINISHED") break;
@@ -142,6 +147,7 @@ async function publishOne(supabase: Db, slot: Slot, deadline: number): Promise<P
       }
       await supabase.from("schedule_slots").update({ publish_state: "publishing" }).eq("id", s.id);
       phase = "publish";
+      step = "publishing";
       const mediaId = await publishContainer(conn.ig_user_id, s.ig_container_id, conn.access_token);
       return done(supabase, s, conn, mediaId);
     }
@@ -156,9 +162,12 @@ async function publishOne(supabase: Db, slot: Slot, deadline: number): Promise<P
     }
     return fail(supabase, s, `Publish did not finish (${st.code})`);
   } catch (err) {
-    const why = err instanceof Error ? err.message : "Publishing failed";
+    const message = err instanceof Error ? err.message : "Publishing failed";
+    const detail = err instanceof IgApiError ? err.detail : null;
+    console.error("[auto-publish] failed", { slot: slot.id, step, message, detail });
+    const why = `${message} (while ${step}${detail ? ` · ${detail}` : ""})`;
     if (phase === "publish") {
-      return fail(supabase, slot, `${why} — check the profile before retrying, it may be live`, true);
+      return fail(supabase, slot, `${why} — check the profile before retrying, it may be live`);
     }
     return fail(supabase, slot, why);
   }
@@ -218,24 +227,20 @@ async function done(supabase: Db, s: Slot, conn: Conn, mediaId: string | null): 
   return { id: s.id, state: "published", note: link ?? undefined };
 }
 
-async function fail(supabase: Db, s: Slot, why: string, final = false): Promise<PublishResult> {
-  const { data: now } = await supabase.from("schedule_slots").select("publish_attempts").eq("id", s.id).maybeSingle();
-  const attempts = Math.max(now?.publish_attempts ?? s.publish_attempts, 1);
-  const giveUp = final || attempts >= MAX_ATTEMPTS;
+/** One try: a failed post waits in the planner for a person to retry it. */
+async function fail(supabase: Db, s: Slot, why: string): Promise<PublishResult> {
   await supabase
     .from("schedule_slots")
     .update({
-      publish_state: giveUp ? "failed" : "queued",
+      publish_state: "failed",
       publish_error: why.slice(0, 500),
       ig_container_id: null,
     })
     .eq("id", s.id);
-  if (giveUp) {
-    await tell(supabase, s, (handle, title) =>
-      [`⚠️ <b>Auto-post failed on ${handle}</b>`, `${title}: ${esc(why)}`, `Fix or retry it in the planner.`].join("\n")
-    );
-  }
-  return { id: s.id, state: giveUp ? "failed" : "retry", note: why };
+  await tell(supabase, s, (handle, title) =>
+    [`⚠️ <b>Auto-post failed on ${handle}</b>`, `${title}: ${esc(why)}`, `Retry it in the planner when Instagram is fine again.`].join("\n")
+  );
+  return { id: s.id, state: "failed", note: why };
 }
 
 /** A line in the account's own topic, if it has one. */

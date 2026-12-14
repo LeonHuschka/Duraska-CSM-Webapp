@@ -16,14 +16,48 @@ function graphFor(token: string): string {
   return token.startsWith("EAA") ? FB_GRAPH : IG_GRAPH;
 }
 
-type IgError = { error?: { message?: string; code?: number; error_subcode?: number; error_user_msg?: string } };
+type IgError = {
+  error?: { message?: string; code?: number; error_subcode?: number; error_user_msg?: string; fbtrace_id?: string };
+};
+
+/** An error answer from Instagram, with Meta's code, subcode and trace id kept for the record. */
+export class IgApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly code: number | null,
+    readonly subcode: number | null,
+    readonly trace: string | null
+  ) {
+    super(message);
+    this.name = "IgApiError";
+  }
+
+  /** "code 1 · subcode 2207053 · HTTP 500 · trace AbC…" — what Meta support and their docs go by. */
+  get detail(): string {
+    return [
+      this.code != null ? `code ${this.code}` : null,
+      this.subcode != null ? `subcode ${this.subcode}` : null,
+      `HTTP ${this.status}`,
+      this.trace ? `trace ${this.trace}` : null,
+    ]
+      .filter(Boolean)
+      .join(" · ");
+  }
+}
 
 async function igFetch<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, { ...init, signal: AbortSignal.timeout(30_000) });
   const body = (await res.json().catch(() => ({}))) as T & IgError & { error_message?: string };
   if (!res.ok || body.error) {
     const e = body.error;
-    throw new Error(e?.error_user_msg || e?.message || body.error_message || `Instagram answered ${res.status}`);
+    throw new IgApiError(
+      e?.error_user_msg || e?.message || body.error_message || `Instagram answered ${res.status}`,
+      res.status,
+      e?.code ?? null,
+      e?.error_subcode ?? null,
+      e?.fbtrace_id ?? null
+    );
   }
   return body;
 }
