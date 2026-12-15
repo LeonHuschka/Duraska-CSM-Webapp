@@ -33,6 +33,9 @@ export const maxDuration = 300;
  */
 const SCREENSHOT_EXTRACTION_ENABLED = false;
 
+/** Off since 2026-12-15, on Leon's word: the morning "Posting focus" message in each account's topic. */
+const POSTING_FOCUS_ENABLED = false;
+
 /**
  * Scheduled job: verify inspo links are still live, and warn the group when
  * the content pipeline is about to run dry.
@@ -140,10 +143,12 @@ export async function GET(req: Request) {
   if (only === "scrape") return NextResponse.json({ ok: true, summary });
 
   // Each account's topic: what did best lately and what to post because of it.
-  const focus = await Promise.all(
-    (configs ?? []).map(async (cfg) => [cfg.persona_id, await sendPostingFocus(supabase, cfg.persona_id)] as const)
-  );
-  summary.focus = Object.fromEntries(focus);
+  if (POSTING_FOCUS_ENABLED) {
+    const focus = await Promise.all(
+      (configs ?? []).map(async (cfg) => [cfg.persona_id, await sendPostingFocus(supabase, cfg.persona_id)] as const)
+    );
+    summary.focus = Object.fromEntries(focus);
+  }
   // SHOOTING: the day's reels to shoot, yesterday's leftovers first.
   const shoot = await Promise.all(
     (configs ?? []).map(async (cfg) => [cfg.persona_id, await postShootList(supabase, cfg.persona_id)] as const)
