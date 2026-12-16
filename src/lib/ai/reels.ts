@@ -30,7 +30,8 @@ const BUCKET = "content-assets";
 /** A run lives five minutes at most; its lock a little longer. */
 const LOCK_MS = 6 * 60_000;
 const MAX_SECONDS = 90;
-const MAX_CUTS = 40;
+/** The server needs about seven seconds a cut, and a run has five minutes. */
+const MAX_CUTS = 28;
 /** WaveSpeed takes two jobs at a time from a new account. */
 const IMAGES_AT_ONCE = 2;
 
