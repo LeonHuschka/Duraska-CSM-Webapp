@@ -109,13 +109,15 @@ export async function findCuts(file: string, dir: string): Promise<{ starts: num
 
 /** One shot of the inspo as a clip of its own, encoded anew so it starts on the frame. */
 export async function cutClip(file: string, out: string, from: number, to: number, info: VideoInfo) {
-  const s = from / info.fps;
-  const e = to / info.fps;
+  // Half a frame early, so the seek lands on the frame itself and nothing
+  // before it has to be read: on the server that is most of the time.
+  const at = Math.max(0, (from - 0.5) / info.fps);
+  const seconds = (to - from) / info.fps;
   await ffmpeg([
-    "-i", file,
-    "-vf", `trim=start_frame=${from}:end_frame=${to},setpts=PTS-STARTPTS,scale=trunc(iw/2)*2:trunc(ih/2)*2`,
-    ...(info.audio ? ["-af", `atrim=${s.toFixed(4)}:${e.toFixed(4)},asetpts=PTS-STARTPTS`, "-c:a", "aac", "-b:a", "160k"] : ["-an"]),
-    "-c:v", "libx264", "-crf", "18", "-preset", "veryfast", "-pix_fmt", "yuv420p", "-movflags", "+faststart",
+    "-ss", at.toFixed(4), "-i", file,
+    "-vf", "setpts=PTS-STARTPTS,scale=trunc(iw/2)*2:trunc(ih/2)*2", "-frames:v", String(to - from),
+    ...(info.audio ? ["-t", seconds.toFixed(4), "-c:a", "aac", "-b:a", "160k"] : ["-an"]),
+    "-c:v", "libx264", "-crf", "18", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-movflags", "+faststart",
     out,
   ]);
 }
@@ -126,21 +128,21 @@ export async function bestFrame(clip: string, dir: string, seconds: number, name
   const len = Math.max(0.04, seconds * 0.6);
   await ffmpeg([
     "-ss", (seconds * 0.2).toFixed(3), "-t", len.toFixed(3), "-i", clip,
-    "-vf", `fps=${(n / len).toFixed(3)}`, "-frames:v", String(n), join(dir, `${name}-%d.png`),
+    "-vf", `fps=${(n / len).toFixed(3)}`, "-frames:v", String(n), "-q:v", "2", join(dir, `${name}-%d.jpg`),
   ]);
-  let best: { sharp: number; png: Buffer } | null = null;
+  let best: { sharp: number; jpg: Buffer } | null = null;
   for (let i = 1; i <= n; i++) {
-    const png = await readFile(join(dir, `${name}-${i}.png`)).catch(() => null);
-    if (!png) continue;
+    const jpg = await readFile(join(dir, `${name}-${i}.jpg`)).catch(() => null);
+    if (!jpg) continue;
     // How much the edges vary: the variance of a Laplacian over the grey picture.
     const { channels } = await sharp(
-      await sharp(png).resize({ width: 480 }).greyscale().convolve({ width: 3, height: 3, kernel: [0, 1, 0, 1, -4, 1, 0, 1, 0], offset: 128 }).png().toBuffer()
+      await sharp(jpg).resize({ width: 480 }).greyscale().convolve({ width: 3, height: 3, kernel: [0, 1, 0, 1, -4, 1, 0, 1, 0], offset: 128 }).png().toBuffer()
     ).stats();
     const v = channels[0].stdev;
-    if (!best || v > best.sharp) best = { sharp: v, png };
+    if (!best || v > best.sharp) best = { sharp: v, jpg };
   }
   if (!best) throw new Error("no frame readable in a cut");
-  return sharp(best.png).jpeg({ quality: 92 }).toBuffer();
+  return best.jpg;
 }
 
 /** The cuts side by side, numbered, so a note can say "cut 3". */

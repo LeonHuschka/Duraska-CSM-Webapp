@@ -205,7 +205,8 @@ export async function managerData(
   // ── OnlyFans, per day ──
   const connected = omConfigured();
   const ofUser = page?.destination_url?.match(/onlyfans\.com\/([A-Za-z0-9_.-]+)/i)?.[1] ?? null;
-  const ofAcc = connected ? await onlyFansAccount(ofUser) : null;
+  // No link page, no OnlyFans: another persona's account must not stand in.
+  const ofAcc = connected && page ? await onlyFansAccount(ofUser) : null;
   // Five calls at most: the daily list, and three periods for money and spenders.
   const ofId = ofAcc?.platform_account_id;
   const [ofList, ofYear, ofWeek, ofPrevWeek] = ofId
