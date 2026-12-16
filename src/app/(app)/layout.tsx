@@ -30,7 +30,7 @@ export default async function AppLayout({
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const { data: memberships } = await supabase
     .from("persona_members")
-    .select("role, personas(id, name, slug, avatar_url, brand_color, platforms)")
+    .select("role, personas(id, name, slug, avatar_url, brand_color, platforms, is_ai)")
     .eq("user_id", user.id) as { data: Array<{ role: string; personas: Record<string, unknown> | null }> | null; error: unknown };
 
   const personas: PersonaWithRole[] =

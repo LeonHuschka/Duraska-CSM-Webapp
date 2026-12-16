@@ -5,8 +5,10 @@ import {
   extractInstagramLinks,
   extractInstagramShareLinks,
   resolveInstagramShare,
+  extractPinterestLinks,
   extractTikTokLinks,
   linkKey,
+  resolvePinterestUrl,
   resolveTikTokUrl,
   sendMessage,
   downloadFile,
@@ -529,8 +531,10 @@ async function handleMessage(req: Request, msg: TgMessage) {
       ...(tiktoks.length ? await Promise.all(tiktoks.map(resolveTikTokUrl)) : []),
     ])
   );
-  if (links.length === 0) {
-    console.log("[telegram] no instagram or tiktok link in message");
+  // Pins count for the AI models only; see below, where the chat's is known.
+  const pins = extractPinterestLinks(text);
+  if (links.length === 0 && pins.length === 0) {
+    console.log("[telegram] no instagram, tiktok or pinterest link in message");
     return;
   }
 
@@ -569,6 +573,11 @@ async function handleMessage(req: Request, msg: TgMessage) {
       config.requests_thread_id
     );
     return; // link posted in a different topic — not an inspo request
+  }
+
+  if (pins.length) {
+    const { data: persona } = await supabase.from("personas").select("is_ai").eq("id", config.persona_id).maybeSingle();
+    if (persona?.is_ai) links.push(...(await Promise.all(pins.map(resolvePinterestUrl))).filter((u): u is string => !!u));
   }
 
   const senderName =

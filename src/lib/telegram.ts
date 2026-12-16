@@ -638,9 +638,45 @@ export function tiktokKey(url: string): string | null {
   return code ? `tt-${code[1]}` : null;
 }
 
-/** The key a link is matched by: an Instagram shortcode, or a TikTok id. */
+/** Pinterest: a pin's own address, or the app's share link (pin.it/…) that leads there. */
+const PIN_URL_RE = /https?:\/\/(?:pin\.it\/[A-Za-z0-9]+|(?:[a-z]{2,3}\.)?pinterest\.[a-z.]{2,6}\/pin\/[^\s<>"')]+)/gi;
+
+export function isPinterestUrl(url: string | null | undefined): boolean {
+  return !!url && /^https?:\/\/(?:pin\.it\/|(?:[a-z]{2,3}\.)?pinterest\.[a-z.]{2,6}\/pin\/)/i.test(url.trim());
+}
+
+export function extractPinterestLinks(text: string): string[] {
+  return Array.from(new Set(text.match(PIN_URL_RE) ?? []));
+}
+
+/** "pin" and the pin's id; null for a share link, which says nothing until followed. */
+export function pinterestKey(url: string): string | null {
+  const id = isPinterestUrl(url) ? url.match(/\/pin\/(?:[^/]*--)?(\d{6,})/)?.[1] : null;
+  return id ? `pin${id}` : null;
+}
+
+/** A share link followed to the pin's own address; null when it does not lead to one. */
+export async function resolvePinterestUrl(url: string): Promise<string | null> {
+  let at = url;
+  for (let hop = 0; hop < 5; hop++) {
+    const id = pinterestKey(at)?.slice(3);
+    if (id) return `https://www.pinterest.com/pin/${id}/`;
+    try {
+      const res = await fetch(at, { redirect: "manual", signal: AbortSignal.timeout(8000), headers: { "user-agent": BROWSER_UA } });
+      const to = res.headers.get("location");
+      if (!to) return null;
+      at = new URL(to, at).toString();
+      if (!/^https:\/\/(?:[a-z0-9-]+\.)*(?:pin\.it|pinterest\.[a-z.]{2,6})\//i.test(at)) return null;
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+/** The key a link is matched by: an Instagram shortcode, a TikTok or a Pinterest id. */
 export function linkKey(url: string): string | null {
-  return instagramKey(url) ?? tiktokKey(url);
+  return instagramKey(url) ?? tiktokKey(url) ?? pinterestKey(url);
 }
 
 /** A share link followed to the video's own address; as it was when that fails. */

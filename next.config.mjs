@@ -1,4 +1,11 @@
 /** @type {import('next').NextConfig} */
-const nextConfig = {};
+const nextConfig = {
+  experimental: {
+    // The AI reels are cut with ffmpeg; nothing imports the program, so it has to be named here to be deployed along.
+    outputFileTracingIncludes: {
+      "/api/cron/ai-reels": ["./node_modules/@ffmpeg-installer/linux-x64/ffmpeg"],
+    },
+  },
+};
 
 export default nextConfig;

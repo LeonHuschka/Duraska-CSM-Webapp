@@ -55,6 +55,7 @@ export type Database = {
           avatar_url: string | null;
           brand_color: string;
           trial_reshoots: number;
+          is_ai: boolean;
           platforms: Json;
           created_at: string;
           updated_at: string;
@@ -66,6 +67,7 @@ export type Database = {
           avatar_url?: string | null;
           brand_color?: string;
           trial_reshoots?: number;
+          is_ai?: boolean;
           platforms?: Json;
           created_at?: string;
           updated_at?: string;
@@ -77,6 +79,7 @@ export type Database = {
           avatar_url?: string | null;
           brand_color?: string;
           trial_reshoots?: number;
+          is_ai?: boolean;
           platforms?: Json;
           created_at?: string;
           updated_at?: string;
@@ -753,6 +756,24 @@ export type Database = {
           created_by?: string | null;
           created_at?: string;
         };
+        Relationships: [];
+      };
+      ai_refs: {
+        Row: { id: string; persona_id: string; kind: "model" | "truck" | "other"; name: string; file_path: string; position: number; created_at: string };
+        Insert: { id?: string; persona_id: string; kind: "model" | "truck" | "other"; name: string; file_path: string; position?: number; created_at?: string };
+        Update: { id?: string; persona_id?: string; kind?: "model" | "truck" | "other"; name?: string; file_path?: string; position?: number; created_at?: string };
+        Relationships: [];
+      };
+      ai_reels: {
+        Row: { id: string; persona_id: string; link_id: string | null; url: string | null; source_path: string; state: "cutting" | "waiting" | "planning" | "generating" | "editing" | "review" | "approved" | "failed" | "dismissed"; failed_step: string | null; error: string | null; brief: string | null; feedback: string | null; history: Json; cuts: Json; audio: "inspo" | "generated" | "none"; title: string | null; version: number; output_path: string | null; cover_path: string | null; request_id: string | null; locked_until: string | null; created_at: string; updated_at: string };
+        Insert: { id?: string; persona_id: string; link_id?: string | null; url?: string | null; source_path: string; state?: "cutting" | "waiting" | "planning" | "generating" | "editing" | "review" | "approved" | "failed" | "dismissed"; failed_step?: string | null; error?: string | null; brief?: string | null; feedback?: string | null; history?: Json; cuts?: Json; audio?: "inspo" | "generated" | "none"; title?: string | null; version?: number; output_path?: string | null; cover_path?: string | null; request_id?: string | null; locked_until?: string | null; created_at?: string; updated_at?: string };
+        Update: { id?: string; persona_id?: string; link_id?: string | null; url?: string | null; source_path?: string; state?: "cutting" | "waiting" | "planning" | "generating" | "editing" | "review" | "approved" | "failed" | "dismissed"; failed_step?: string | null; error?: string | null; brief?: string | null; feedback?: string | null; history?: Json; cuts?: Json; audio?: "inspo" | "generated" | "none"; title?: string | null; version?: number; output_path?: string | null; cover_path?: string | null; request_id?: string | null; locked_until?: string | null; created_at?: string; updated_at?: string };
+        Relationships: [];
+      };
+      ai_shots: {
+        Row: { id: string; reel_id: string; version: number; position: number; spec: Json; image_sent_at: string | null; image_task: string | null; image_path: string | null; video_token: string; video_task: string | null; video_path: string | null; error: string | null; created_at: string };
+        Insert: { id?: string; reel_id: string; version: number; position: number; spec: Json; image_sent_at?: string | null; image_task?: string | null; image_path?: string | null; video_token?: string; video_task?: string | null; video_path?: string | null; error?: string | null; created_at?: string };
+        Update: { id?: string; reel_id?: string; version?: number; position?: number; spec?: Json; image_sent_at?: string | null; image_task?: string | null; image_path?: string | null; video_token?: string; video_task?: string | null; video_path?: string | null; error?: string | null; created_at?: string };
         Relationships: [];
       };
       team_todos: {

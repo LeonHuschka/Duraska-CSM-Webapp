@@ -159,7 +159,11 @@ export async function GET(req: Request) {
   // Auto-posting tokens run 60 days; renewed well before.
   summary.igTokens = await refreshIgTokens(supabase).catch((err) => [String(err)]);
 
+  // An AI model has nobody to nudge: her reels make themselves.
+  const { data: ai } = await supabase.from("personas").select("id").eq("is_ai", true);
+  const machines = new Set((ai ?? []).map((p) => p.id));
   for (const cfg of configs ?? []) {
+    if (machines.has(cfg.persona_id)) continue;
     summary[cfg.persona_id] = await runForPersona(supabase, cfg, deadline);
   }
 

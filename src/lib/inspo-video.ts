@@ -2,7 +2,7 @@ import "server-only";
 import { layoutNote } from "@/lib/note-layout";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/types/database";
-import { deleteMessage, instagramKey, isTikTokUrl, linkKey, REACTION, sendMediaGroup, sendVideo, setMessageReaction } from "@/lib/telegram";
+import { deleteMessage, instagramKey, isPinterestUrl, isTikTokUrl, linkKey, REACTION, sendMediaGroup, sendVideo, setMessageReaction } from "@/lib/telegram";
 import { galleryPaths, isGalleryPath } from "@/lib/inspo-media";
 import { apifyError, apifyRunSync } from "@/lib/apify";
 
@@ -430,6 +430,7 @@ function mediaOf(o: Record<string, unknown>): Media | null {
 export async function resolveMedia(
   postUrl: string
 ): Promise<{ ok: true; items: Media[] } | { ok: false; note: string }> {
+  if (isPinterestUrl(postUrl)) return resolvePin(postUrl);
   if (!process.env.APIFY_TOKEN && !process.env.APIFY_TOKEN_2) return { ok: false, note: "APIFY_TOKEN not set" };
   if (isTikTokUrl(postUrl)) return resolveTikTok(postUrl);
   const res = await apifyRunSync(ACTOR, { postUrls: [postUrl] }, {
@@ -449,6 +450,17 @@ export async function resolveMedia(
   const items = pieces.map(mediaOf).filter((m): m is Media => !!m);
   if (!items.length) return { ok: false, note: "nothing to fetch in the answer" };
   return { ok: true, items };
+}
+
+/**
+ * A pin's video stands in the page itself; only its player hides it behind
+ * a stream. The page also lists related pins, whose videos come later.
+ */
+async function resolvePin(postUrl: string): Promise<{ ok: true; items: Media[] } | { ok: false; note: string }> {
+  const res = await fetch(postUrl, { headers: { "user-agent": UA, accept: "text/html" }, signal: AbortSignal.timeout(30_000), cache: "no-store" }).catch(() => null);
+  if (!res?.ok) return { ok: false, note: `resolver answered ${res?.status ?? "nothing"} (Pinterest)` };
+  const url = /https:\/\/v1\.pinimg\.com\/videos\/[A-Za-z0-9/_-]+_720w\.mp4/.exec(await res.text())?.[0];
+  return url ? { ok: true, items: [{ url, video: true }] } : { ok: false, note: "no video in this pin" };
 }
 
 /**
