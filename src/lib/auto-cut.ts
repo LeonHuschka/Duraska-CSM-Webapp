@@ -31,8 +31,9 @@ const MAX_INSPO_SECONDS = 90;
 const MAX_CUTS = 20;
 const MAX_TAKES = 30;
 const MAX_VERSIONS = 8;
-/** Frames in one take's grid. */
-const TILES = 20;
+/** Frames of one take, in grids of 20: dense enough to find a jump cut's moment. */
+const TILES = 40;
+const PER_SHEET = 20;
 
 /** One inspo cut in a version: shown from `at` in the take, for the cut's length. */
 export type AutoCutShot = { cut: number; asset: string; at: number; seconds: number };
@@ -114,7 +115,11 @@ async function takeFrames(url: string, dir: string, name: string): Promise<{ dur
     return frames;
   };
   let frames = await grab(["-skip_frame", "nokey"], "null");
-  if (frames.length < Math.min(TILES, info.duration / 1.5)) frames = await grab([], "fps=2");
+  // Keyframes come about once a second; a jump cut needs about two frames a second.
+  if (frames.length < Math.min(TILES, info.duration * 1.5)) {
+    const dense = await grab([], `fps=${Math.min(2, TILES / Math.max(1, info.duration)).toFixed(3)}`);
+    if (dense.length > frames.length) frames = dense;
+  }
   // Evenly down to what fits in one grid.
   if (frames.length > TILES) {
     const step = (frames.length - 1) / (TILES - 1);
@@ -153,14 +158,18 @@ const Answer = z.object({
     .array(
       z.object({
         take: z.number().describe("The raw file, by its number T1, T2, … as a number"),
-        cut: z.number().describe("The inspo cut this take recreates (the first one, when it runs through several)"),
-        last_cut: z.number().describe("The last cut this take runs through in one go without stopping; the same as cut when it covers only that one"),
-        start: z.number().describe("Second in the raw file where the cut's action starts"),
-        end: z.number().describe("Second in the raw file where the take is over"),
-        score: z.number().describe("1 to 5: how well it matches the cut and how clean it is"),
+        score: z.number().describe("1 to 5: how well it matches the inspo and how clean it is"),
+        cuts: z
+          .array(
+            z.object({
+              cut: z.number().describe("The inspo cut"),
+              start: z.number().describe("Second in the raw file where this cut's moment starts"),
+            })
+          )
+          .describe("Every inspo cut whose moment is in this take, in order"),
       })
     )
-    .describe("Every usable take found in the raw files; one file may hold several takes, or a take may be unusable"),
+    .describe("Every usable take found in the raw files; one file may hold several takes, then list each"),
   note: z.string().describe("One or two sentences for the team: what you found, anything missing or doubtful"),
 });
 
@@ -168,14 +177,15 @@ const SYSTEM = `You edit short vertical reels. A creator re-shot an inspo reel; 
 
 You get the INSPO taken apart into numbered cuts: for each cut its length and a strip of frames (its start, middle and end). Then the RAW FILES: each as a grid of numbered frames, with the second each frame is at, and the file's length.
 
-How she shoots: every cut of the inspo is shot several times, usually five unique takes (different place, angle or outfit detail), so a reel of 3 cuts gives about 15 takes. A raw file usually holds one take, but may hold several in a row, a failed start, or her walking to and from the phone.
+How she shoots: she re-shoots the whole inspo several times, usually at least five unique takes (different place, angle or outfit detail).
+- Mostly the inspo's cuts are jump cuts within one continuous shot: the original was filmed in one go and short stretches were cut out. Then each of her takes holds all of these moments in a row, and you find in every take the second where each cut's moment starts — what she does there matches the cut's start frame (pose, gesture, step of the action). Between two cuts some of her footage is skipped, just as in the original.
+- Some reels change place or angle between cuts and she shot each of those apart; then a take holds only some cuts. List for each take just the cuts it holds.
+- A raw file usually holds one take, but may hold several in a row, a failed start, or her walking to and from the phone.
 
 What you answer:
-- For every usable take: which file, which cut it recreates (by pose, framing, action and what is in the picture, compared to the cut's frames), the second its action starts (where it looks like the cut's first frame — skip setup, walking in, fiddling with the phone), and the second it ends. The take will be shown from start for the cut's length, so start as late as possible while still showing the whole action.
-- A reel of one single cut: every take is that cut.
-- When she shot several cuts in one go (the inspo cuts between angles, she just kept going), give the take's first and last cut; its start is where the first one begins.
-- Cuts she shot nothing for are left out of the edit; say which in the note. Mark cuts without a person (black end frame, title card) as empty.
-- Leave out what is unusable (blurry, she breaks off, wrong shot). Do not use one stretch of a file for two takes.
+- For every usable take: which file, a score, and for each cut it holds the second its moment starts. Seconds go forward through a take and leave room for each cut's length before the next one starts. Skip setup, walking in, fiddling with the phone.
+- Leave out what is unusable (blurry, she breaks off, wrong shot).
+- Mark cuts without a person (black end frame, title card) as empty; the inspo's own clip is used for those.
 - For every inspo cut: its on-screen text word for word, as it reads (keep emoji and line breaks, leave out Instagram's own interface, usernames and captions below the video), and where it sits. Null when there is none.
 Seconds must lie inside the file's length.`;
 
@@ -211,7 +221,9 @@ export async function planAutoCut(db: Db, requestId: string): Promise<AutoCutPla
       if (!url) throw new Error(`${t.file_name}: no link to it`);
       try {
         const { duration, frames } = await takeFrames(url, dir, `take-${i}`);
-        return { duration, times: frames.map((f) => f.at), sheet: await contactSheet(frames.map((f) => f.jpg)) };
+        const sheets: { from: number; sheet: Buffer }[] = [];
+        for (let k = 0; k < frames.length; k += PER_SHEET) sheets.push({ from: k, sheet: await contactSheet(frames.slice(k, k + PER_SHEET).map((f) => f.jpg)) });
+        return { duration, times: frames.map((f) => f.at), sheets };
       } catch (err) {
         throw new Error(`${t.file_name}: ${why(err)}`);
       }
@@ -232,8 +244,12 @@ export async function planAutoCut(db: Db, requestId: string): Promise<AutoCutPla
     say(`THE RAW FILES, ${takes.length}:`);
     for (let i = 0; i < takes.length; i++) {
       const g = grids[i];
-      say(`T${i + 1} — ${g.duration.toFixed(1)} s long. Frame n is at second: ${g.times.map((s, k) => `${k + 1}=${s.toFixed(1)}`).join(", ")}`);
-      await show(g.sheet);
+      say(`T${i + 1} — ${g.duration.toFixed(1)} s long, ${g.sheets.length === 1 ? "one grid" : `${g.sheets.length} grids, numbered from 1 in each`}.`);
+      for (const sh of g.sheets) {
+        const times = g.times.slice(sh.from, sh.from + PER_SHEET);
+        say(`${g.sheets.length > 1 ? `T${i + 1} grid ${sh.from / PER_SHEET + 1}: ` : ""}frame n is at second ${times.map((t, k) => `${k + 1}=${t.toFixed(1)}`).join(", ")}`);
+        await show(sh.sheet);
+      }
     }
     say("Match the takes to the cuts as instructed.");
 
@@ -252,45 +268,41 @@ export async function planAutoCut(db: Db, requestId: string): Promise<AutoCutPla
     if (!a) throw new Error(`No answer from Claude (stop: ${res.stop_reason})`);
 
     const said = new Map(a.cuts.map((c) => [Math.round(c.cut) - 1, c]));
-    // Each cut's takes, best first. A take that runs through several cuts
-    // counts for each of them, from where that cut begins in it.
-    const byCut: { asset: string; take: number; at: number; room: number; score: number }[][] = cuts.map(() => []);
-    for (const t of a.takes) {
-      const n = Math.round(t.take) - 1;
-      const take = takes[n];
-      const g = grids[n];
-      const first = Math.round(t.cut) - 1;
-      const last = Math.min(cuts.length - 1, Math.max(first, Math.round(t.last_cut ?? t.cut) - 1));
-      if (!take || !g || !cuts[first]) continue;
-      let at = Math.min(Math.max(0, t.start), Math.max(0, g.duration - 0.2));
-      for (let c = first; c <= last; c++) {
-        if (at >= g.duration - 0.2) break;
-        byCut[c].push({ asset: take.id, take: n, at, room: g.duration - at, score: t.score });
-        at += cuts[c].seconds;
-      }
-    }
-    byCut.forEach((l) => l.sort((x, y) => y.score - x.score || x.take - y.take));
-    const empty = cuts.flatMap((_, i) => (said.get(i)?.empty ? [i] : []));
-    const missing = cuts.flatMap((_, i) => (!byCut[i].length && !said.get(i)?.empty ? [i] : []));
-    const used = cuts.flatMap((_, i) => (byCut[i].length && !said.get(i)?.empty ? [i] : []));
-    if (!used.length) throw new Error(`No usable take found for any cut. ${a.note}`);
+    const isEmpty = (i: number) => !!said.get(i)?.empty;
+    // Every take with where each of its cuts starts in it, best take first.
+    const found = a.takes
+      .map((t) => {
+        const n = Math.round(t.take) - 1;
+        const g = grids[n];
+        if (!takes[n] || !g) return null;
+        const at = new Map<number, number>();
+        for (const c of t.cuts) {
+          const i = Math.round(c.cut) - 1;
+          if (cuts[i] && !isEmpty(i) && c.start >= 0 && c.start < g.duration - 0.1) at.set(i, c.start);
+        }
+        return at.size ? { asset: takes[n].id, n, duration: g.duration, score: t.score, at } : null;
+      })
+      .filter((t): t is NonNullable<typeof t> => !!t)
+      .sort((x, y) => y.score - x.score || x.n - y.n);
+    if (!found.length) throw new Error(`No usable take found. ${a.note}`);
 
-    // Version k: the k-th take of every cut there is footage for.
-    const n = Math.min(MAX_VERSIONS, Math.max(...used.map((i) => byCut[i].length)));
-    const versions = Array.from({ length: n }, (_, k) =>
-      used.map((i) => {
-        const c = cuts[i];
-        const t = byCut[i][k % byCut[i].length];
-        // Started too late to run the whole cut: earlier, as far as the file allows.
-        const at = t.room < c.seconds ? Math.max(0, t.at - (c.seconds - t.room)) : t.at;
-        return { cut: i, asset: t.asset, at, seconds: c.seconds };
+    const missing = cuts.flatMap((_, i) => (!isEmpty(i) && !found.some((t) => t.at.has(i)) ? [i] : []));
+    const startIn = (t: (typeof found)[number], i: number) => {
+      // Started too late to run the whole cut: earlier, as far as the file allows.
+      const at = t.at.get(i)!;
+      return Math.max(0, Math.min(at, t.duration - cuts[i].seconds));
+    };
+    // Version k: the k-th take for every cut it holds; a cut it lacks comes
+    // from the k-th of the takes that have it; an empty cut from the inspo.
+    const versions = found.slice(0, MAX_VERSIONS).map((own, k) =>
+      cuts.flatMap((c, i): AutoCutShot[] => {
+        if (isEmpty(i)) return [{ cut: i, asset: "inspo", at: c.from, seconds: c.seconds }];
+        const have = own.at.has(i) ? own : found.filter((t) => t.at.has(i))[k % Math.max(1, found.filter((t) => t.at.has(i)).length)];
+        return have ? [{ cut: i, asset: have.asset, at: startIn(have, i), seconds: c.seconds }] : [];
       })
     );
     const list = (xs: number[]) => xs.map((i) => i + 1).join(", ");
-    const left = [
-      missing.length ? `Left out cut ${list(missing)} (no take).` : "",
-      empty.length ? `Left out cut ${list(empty)} (no person).` : "",
-    ].filter(Boolean);
+    const left = missing.length ? [`Left out cut ${list(missing)}: in none of the takes.`] : [];
     return {
       inspoPath,
       cuts: cuts.map((c, i) => ({ from: c.from, seconds: c.seconds, text: said.get(i)?.text?.trim() || null, position: said.get(i)?.text_position ?? "center" })),
@@ -308,8 +320,8 @@ export async function renderAutoCut(db: Db, requestId: string, plan: AutoCutPlan
   if (inspoPath !== plan.inspoPath) throw new Error("The inspo changed since the plan; plan again");
   const { data: assets } = await db.from("content_assets").select("id, file_path").eq("request_id", requestId).eq("stage", "raw").is("deleted_at", null);
   const pathOf = new Map((assets ?? []).map((a) => [a.id, a.file_path]));
-  if (shots.some((s) => !pathOf.has(s.asset))) throw new Error("A take of this version was deleted; plan again");
-  const urls = await signed(db, Array.from(new Set(shots.map((s) => pathOf.get(s.asset)!))));
+  if (shots.some((s) => s.asset !== "inspo" && !pathOf.has(s.asset))) throw new Error("A take of this version was deleted; plan again");
+  const urls = await signed(db, Array.from(new Set(shots.flatMap((s) => (s.asset === "inspo" ? [] : [pathOf.get(s.asset)!])))));
 
   const out = await withTemp(async (dir) => {
     const inspo = join(dir, "inspo.mp4");
@@ -332,7 +344,7 @@ export async function renderAutoCut(db: Db, requestId: string, plan: AutoCutPlan
       const part = join(dir, `part-${i}.mkv`);
       // The inspo's sound of this very cut, so a cut left out takes its sound along.
       await ffmpeg([
-        "-ss", s.at.toFixed(3), "-i", urls.get(pathOf.get(s.asset)!)!,
+        "-ss", s.at.toFixed(3), "-i", s.asset === "inspo" ? inspo : urls.get(pathOf.get(s.asset)!)!,
         ...(sound ? ["-ss", cut.from.toFixed(3), "-i", inspo] : ["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo"]),
         ...(text ? ["-i", text] : []),
         "-filter_complex",
