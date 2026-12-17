@@ -4,6 +4,7 @@ const nextConfig = {
     // The AI reels are cut with ffmpeg; nothing imports the program, so it has to be named here to be deployed along.
     outputFileTracingIncludes: {
       "/api/cron/ai-reels": ["./node_modules/@ffmpeg-installer/linux-x64/ffmpeg"],
+      "/api/auto-cut": ["./node_modules/@ffmpeg-installer/linux-x64/ffmpeg"],
     },
   },
 };

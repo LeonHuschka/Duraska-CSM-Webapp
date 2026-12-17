@@ -37,6 +37,7 @@ import {
 } from "@/components/ui/select";
 import { AssetUpload } from "@/components/requests/asset-upload";
 import { AssetGallery } from "@/components/requests/asset-gallery";
+import { AutoCut } from "@/components/requests/auto-cut";
 import { CapCutDownload } from "@/components/requests/capcut-download";
 import { EditNotes } from "@/components/requests/edit-notes";
 import { useThumbBackfill } from "@/components/requests/use-thumb-backfill";
@@ -352,7 +353,10 @@ export function RequestDetail({
               </p>
             </div>
             {rawAssets.length > 0 && (
-              <CapCutDownload title={request.title} inspoUrl={inspoVideoUrl} viralUrl={viralVideoUrl} takes={rawAssets} />
+              <div className="flex flex-col items-end gap-2">
+                <CapCutDownload title={request.title} inspoUrl={inspoVideoUrl} viralUrl={viralVideoUrl} takes={rawAssets} />
+                {staff && inspoVideoUrl && <AutoCut requestId={request.id} />}
+              </div>
             )}
           </div>
           <AssetUpload
