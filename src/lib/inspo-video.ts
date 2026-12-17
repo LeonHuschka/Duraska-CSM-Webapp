@@ -5,6 +5,9 @@ import type { Database } from "@/lib/types/database";
 import { deleteMessage, instagramKey, isPinterestUrl, isTikTokUrl, linkKey, REACTION, sendMediaGroup, sendVideo, setMessageReaction } from "@/lib/telegram";
 import { galleryPaths, isGalleryPath } from "@/lib/inspo-media";
 import { apifyError, apifyRunSync } from "@/lib/apify";
+import { ffmpeg, probe, withTemp } from "@/lib/ai/video";
+import { readFile, writeFile } from "fs/promises";
+import { join } from "path";
 
 /**
  * Keep the inspo reel, not just its link.
@@ -369,7 +372,7 @@ export async function storeMedia(
   const items = resolved.items;
 
   if (items.length === 1 && items[0].video) {
-    const bytes = await downloadVideo(items[0].url);
+    const bytes = await downloadWithSound(items[0]);
     if (!bytes) return { ok: false, note: "download failed, or not a video Telegram would take" };
     const path = `${base}.mp4`;
     const { error } = await supabase.storage
@@ -397,6 +400,70 @@ export async function storeMedia(
   return { ok: true, path: paths[0], size, bytes: null };
 }
 
+/**
+ * A reel with its sound. Instagram's best rendition is now often picture
+ * only: then the next renditions are tried, and failing those the sound is
+ * taken from the DASH manifest and put under the picture. Without ffmpeg
+ * (a route it is not deployed with) the best rendition as it is.
+ */
+async function downloadWithSound(m: Media): Promise<Uint8Array | null> {
+  const first = await downloadVideo(m.url);
+  try {
+    return await withTemp(async (dir) => {
+      const has = async (b: Uint8Array, name: string) => {
+        const f = join(dir, name);
+        await writeFile(f, b);
+        return (await probe(f)).audio;
+      };
+      if (first && (await has(first, "v0.mp4"))) return first;
+      const alts = (m.alts ?? []).slice(0, 4);
+      for (let i = 0; i < alts.length; i++) {
+        const b = await downloadVideo(alts[i]);
+        if (b && (await has(b, `v${i + 1}.mp4`))) return b;
+      }
+      const audio = m.dash ? dashAudio(m.dash) : null;
+      if (!first || !audio) return first;
+      const out = join(dir, "with-sound.mp4");
+      await ffmpeg(["-i", join(dir, "v0.mp4"), "-user_agent", UA, "-i", audio, "-map", "0:v:0", "-map", "1:a:0", "-c", "copy", "-shortest", "-movflags", "+faststart", out]);
+      const bytes = new Uint8Array(await readFile(out));
+      return bytes.byteLength <= MAX_BYTES && (await probe(out)).audio ? bytes : first;
+    });
+  } catch (err) {
+    console.warn("[inspo-video] sound not checked:", err instanceof Error ? err.message : err);
+    return first;
+  }
+}
+
+/** The address of the sound in a DASH manifest, the best one when there are several. */
+export function dashAudio(xml: string): string | null {
+  const sets = xml.match(/<AdaptationSet[\s\S]*?<\/AdaptationSet>/g) ?? [];
+  const audio = sets.find((a) => /contentType="audio"|mimeType="audio\//.test(a));
+  if (!audio) return null;
+  const reps = Array.from(audio.matchAll(/<Representation[^>]*?bandwidth="(\d+)"[\s\S]*?<BaseURL>([^<]+)<\/BaseURL>/g));
+  const best = reps.sort((a, b) => Number(b[1]) - Number(a[1]))[0]?.[2] ?? /<BaseURL>([^<]+)<\/BaseURL>/.exec(audio)?.[1];
+  return best ? best.trim().replace(/&amp;/g, "&") : null;
+}
+
+/**
+ * A stored inspo reel without sound fetched again with it, in its place.
+ * True when the copy has sound now.
+ */
+export async function restoreInspoSound(supabase: Db, path: string, postUrl: string): Promise<boolean> {
+  if (!path.endsWith(".mp4") || isGalleryPath(path)) return false;
+  const media = await resolveMedia(postUrl);
+  if (!media.ok || media.items.length !== 1 || !media.items[0].video) return false;
+  const bytes = await downloadWithSound(media.items[0]);
+  if (!bytes) return false;
+  const sound = await withTemp(async (dir) => {
+    const f = join(dir, "check.mp4");
+    await writeFile(f, bytes);
+    return (await probe(f)).audio;
+  }).catch(() => false);
+  if (!sound) return false;
+  const { error } = await supabase.storage.from("content-assets").upload(path, bytes, { contentType: "video/mp4", upsert: true });
+  return !error;
+}
+
 /** A picture on Meta's CDN; Telegram takes up to 10 MB as a photo. */
 async function downloadImage(url: string): Promise<Uint8Array | null> {
   const res = await fetch(url, {
@@ -409,16 +476,22 @@ async function downloadImage(url: string): Promise<Uint8Array | null> {
   return bytes;
 }
 
-type Media = { url: string; video: boolean };
+/**
+ * alts: the other renditions, best first. dash: Instagram's DASH manifest,
+ * where the sound is on its own when no rendition carries it.
+ */
+type Media = { url: string; video: boolean; alts?: string[]; dash?: string };
 
 /** The best rendition of one piece of a post: its video, else its biggest picture. */
 function mediaOf(o: Record<string, unknown>): Media | null {
   const versions = o.video_versions as { url?: string; height?: number }[] | undefined;
-  const best = Array.isArray(versions)
-    ? versions.filter((v) => v?.url).sort((a, b) => (b.height ?? 0) - (a.height ?? 0))[0]
-    : undefined;
-  const video = best?.url ?? (typeof o.video_url === "string" ? o.video_url : null);
-  if (video) return { url: video, video: true };
+  const sorted = Array.isArray(versions) ? versions.filter((v) => v?.url).sort((a, b) => (b.height ?? 0) - (a.height ?? 0)) : [];
+  const video = sorted[0]?.url ?? (typeof o.video_url === "string" ? o.video_url : null);
+  if (video) {
+    const alts = Array.from(new Set(sorted.map((v) => v.url!).concat(typeof o.video_url === "string" ? [o.video_url] : []))).filter((u) => u !== video);
+    const dash = typeof o.video_dash_manifest === "string" ? o.video_dash_manifest : undefined;
+    return { url: video, video: true, ...(alts.length ? { alts } : {}), ...(dash ? { dash } : {}) };
+  }
   const images = ((o.image_versions2 ?? o.image_versions) as { items?: { url?: string; width?: number }[] } | undefined)?.items;
   const pic = Array.isArray(images)
     ? images.filter((v) => v?.url).sort((a, b) => (b.width ?? 0) - (a.width ?? 0))[0]

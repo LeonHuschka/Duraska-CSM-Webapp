@@ -5,6 +5,10 @@ const nextConfig = {
     outputFileTracingIncludes: {
       "/api/cron/ai-reels": ["./node_modules/@ffmpeg-installer/linux-x64/ffmpeg"],
       "/api/auto-cut": ["./node_modules/@ffmpeg-installer/linux-x64/ffmpeg"],
+      // An inspo reel is checked for its sound, and given it, wherever one is fetched.
+      ...Object.fromEntries(
+        ["/api/telegram/webhook", "/api/links/video", "/api/links/request-video", "/api/cron/content-check", "/api/trials/inspo", "/shoot/[token]"].map((r) => [r, ["./node_modules/@ffmpeg-installer/linux-x64/ffmpeg"]])
+      ),
     },
   },
 };

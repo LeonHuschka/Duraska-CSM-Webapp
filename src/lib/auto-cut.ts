@@ -8,9 +8,10 @@ import sharp from "sharp";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/types/database";
 import { bestFrame, contactSheet, ffmpeg, findCuts, FPS, H, probe, W, withTemp } from "@/lib/ai/video";
-import { textOverlay, type TextPosition } from "@/lib/ai/text-overlay";
+import { textBoxes, type TextBox } from "@/lib/ai/text-overlay";
 import { isGalleryPath } from "@/lib/inspo-media";
 import { linkKey } from "@/lib/telegram";
+import { restoreInspoSound } from "@/lib/inspo-video";
 
 /**
  * Auto cut: the model's raw takes edited the way the inspo is.
@@ -39,7 +40,8 @@ const PER_SHEET = 20;
 export type AutoCutShot = { cut: number; asset: string; at: number; seconds: number };
 export type AutoCutPlan = {
   inspoPath: string;
-  cuts: { from: number; seconds: number; text: string | null; position: TextPosition }[];
+  /** texts: every text box on screen in that cut, each on its own. */
+  cuts: { from: number; seconds: number; texts: TextBox[] }[];
   versions: AutoCutShot[][];
   /** Whose sound runs under it: the inspo's, each take's own (the inspo file has none), or none. */
   sound: "inspo" | "takes" | "none";
@@ -61,21 +63,22 @@ async function load(db: Db, path: string): Promise<Buffer> {
 }
 
 /** The job's inspo reel, found the way the request page finds it. */
-async function inspoPathOf(db: Db, requestId: string): Promise<{ personaId: string; path: string }> {
+async function inspoPathOf(db: Db, requestId: string): Promise<{ personaId: string; path: string; url: string | null }> {
   const { data: r } = await db.from("content_requests").select("persona_id, inspo_link, inspo_video_path").eq("id", requestId).maybeSingle();
   if (!r) throw new Error("No such job");
   const key = r.inspo_link ? linkKey(r.inspo_link) : null;
   const { data: links } = await db
     .from("content_links")
-    .select("request_id, video_path")
+    .select("request_id, video_path, url")
     .eq("persona_id", r.persona_id)
     .not("video_path", "is", null)
     .or(`request_id.eq.${requestId}${key ? `,url_key.eq.${key}` : ""}`)
     .limit(2);
-  const path = links?.find((l) => l.request_id === requestId)?.video_path ?? links?.[0]?.video_path ?? r.inspo_video_path ?? null;
+  const link = links?.find((l) => l.request_id === requestId) ?? links?.[0] ?? null;
+  const path = link?.video_path ?? r.inspo_video_path ?? null;
   if (!path) throw new Error("This job has no inspo video");
   if (isGalleryPath(path)) throw new Error("The inspo is a photo post, not a reel");
-  return { personaId: r.persona_id, path };
+  return { personaId: r.persona_id, path, url: link?.url ?? r.inspo_link ?? null };
 }
 
 async function rawTakes(db: Db, requestId: string) {
@@ -150,8 +153,14 @@ const Answer = z.object({
     .array(
       z.object({
         cut: z.number().describe("The inspo cut, 1, 2, …"),
-        text: z.string().nullable().describe("The on-screen text of this cut word for word, emoji and line breaks included; null when it has none"),
-        text_position: z.enum(["top", "center", "bottom"]),
+        texts: z
+          .array(
+            z.object({
+              text: z.string().describe("One text box word for word, emoji and its own line breaks included"),
+              top: z.number().describe("Where the box's top edge sits, as a share of the frame's height: 0 the top, 0.5 the middle"),
+            })
+          )
+          .describe("Every text box on screen in this cut, each on its own; empty when there is none"),
         empty: z.boolean().describe("true when the cut shows no person and needs no take: a black or end frame, a title card"),
         scene: z.number().describe("1, 2, …: cuts with the same outfit, place and position are one scene, jump cuts out of one continuous shot; a new scene only where these clearly change"),
       })
@@ -190,12 +199,13 @@ What you answer:
 - For every usable take: which file, a score, and for each cut it holds the second its moment starts. Seconds go forward through a take and leave room for each cut's length before the next one starts. Skip setup, walking in, fiddling with the phone.
 - Leave out what is unusable (blurry, she breaks off, wrong shot).
 - Mark cuts without a person (black end frame, title card) as empty; the inspo's own clip is used for those.
-- For every inspo cut: its on-screen text word for word, as it reads (keep emoji and line breaks, leave out Instagram's own interface, usernames and captions below the video), and where it sits. Null when there is none.
+- For every inspo cut: its on-screen text, word for word (keep emoji and line breaks, leave out Instagram's own interface, usernames and captions below the video). Each text box on its own: when a second text appears under the first, that is a second box with its own position, not one box with both. A box that stays on from the cut before is listed again, with the same words and the same position.
+- Find every cut in the takes, also the very short ones of a fraction of a second: in a jump-cut reel each of her takes holds all of them, in the inspo's order.
 Seconds must lie inside the file's length.`;
 
 /** Watch the inspo and the takes, and plan the versions. */
 export async function planAutoCut(db: Db, requestId: string): Promise<AutoCutPlan> {
-  const { path: inspoPath } = await inspoPathOf(db, requestId);
+  const { path: inspoPath, url: inspoUrl } = await inspoPathOf(db, requestId);
   const takes = await rawTakes(db, requestId);
   if (!takes.length) throw new Error("No raw takes uploaded yet");
   const urls = await signed(db, takes.map((t) => t.file_path));
@@ -203,9 +213,15 @@ export async function planAutoCut(db: Db, requestId: string): Promise<AutoCutPla
   return withTemp(async (dir) => {
     const inspo = join(dir, "inspo.mp4");
     await writeFile(inspo, await load(db, inspoPath));
-    const info = await probe(inspo);
+    let info = await probe(inspo);
+    // Stored without its sound (Instagram's picture-only rendition): once more, with it.
+    if (!info.audio && inspoUrl && (await restoreInspoSound(db, inspoPath, inspoUrl))) {
+      await writeFile(inspo, await load(db, inspoPath));
+      info = await probe(inspo);
+    }
     if (info.duration > MAX_INSPO_SECONDS) throw new Error(`The inspo is ${Math.round(info.duration)} s long, ${MAX_INSPO_SECONDS} is the most`);
-    const { starts, frames } = await findCuts(inspo, dir);
+    // Jump cuts within one shot change little in the picture: a lower floor finds them.
+    const { starts, frames } = await findCuts(inspo, dir, 0.05);
     if (starts.length > MAX_CUTS) throw new Error(`The inspo has ${starts.length} cuts, ${MAX_CUTS} is the most`);
     const cuts = starts.map((s, i) => {
       const end = starts[i + 1] ?? frames;
@@ -290,7 +306,6 @@ export async function planAutoCut(db: Db, requestId: string): Promise<AutoCutPla
       .sort((x, y) => y.score - x.score || x.n - y.n);
     if (!found.length) throw new Error(`No usable take found. ${a.note}`);
 
-    const missing = cuts.flatMap((_, i) => (!isEmpty(i) && !found.some((t) => t.at.has(i)) ? [i] : []));
     const startIn = (t: (typeof found)[number], i: number) => {
       // Started too late to run the whole cut: earlier, as far as the file allows.
       const at = t.at.get(i)!;
@@ -314,16 +329,35 @@ export async function planAutoCut(db: Db, requestId: string): Promise<AutoCutPla
         if (isEmpty(i)) return [{ cut: i, asset: "inspo", at: c.from, seconds: c.seconds }];
         const list = pick.get(scene(i)) ?? [];
         const t = list.length ? list[k % list.length] : null;
-        return t?.at.has(i) ? [{ cut: i, asset: t.asset, at: startIn(t, i), seconds: c.seconds }] : [];
+        if (!t) return [];
+        if (t.at.has(i)) return [{ cut: i, asset: t.asset, at: startIn(t, i), seconds: c.seconds }];
+        // A cut of the scene not found in its take: the take runs as the
+        // inspo does, so it lies where the cuts around it put it.
+        const known = Array.from(t.at.keys()).filter((j) => scene(j) === scene(i)).sort((x, y) => x - y);
+        const p = known.filter((j) => j < i).pop();
+        const q = known.find((j) => j > i);
+        if (p === undefined && q === undefined) return [];
+        const est =
+          p !== undefined && q !== undefined
+            ? t.at.get(p)! + ((c.from - cuts[p].from) * (t.at.get(q)! - t.at.get(p)!)) / Math.max(0.01, cuts[q].from - cuts[p].from)
+            : p !== undefined
+              ? t.at.get(p)! + (c.from - cuts[p].from)
+              : t.at.get(q!)! - (cuts[q!].from - c.from);
+        return [{ cut: i, asset: t.asset, at: Math.max(0, Math.min(est, t.duration - c.seconds)), seconds: c.seconds }];
       })
     ).filter((v) => v.some((s) => s.asset !== "inspo"));
     const list = (xs: number[]) => xs.map((i) => i + 1).join(", ");
+    const missing = cuts.flatMap((_, i) => (versions.some((v) => v.some((x) => x.cut === i)) ? [] : [i]));
     const left = missing.length ? [`Left out cut ${list(missing)}: in none of the takes.`] : [];
     const sound: AutoCutPlan["sound"] = info.audio ? "inspo" : grids.some((g) => g.audio) ? "takes" : "none";
     const heard = { inspo: "Sound: the inspo's.", takes: "The stored inspo has no sound, so each shot keeps its take's own sound.", none: "Neither the inspo nor the takes have sound." }[sound];
     return {
       inspoPath,
-      cuts: cuts.map((c, i) => ({ from: c.from, seconds: c.seconds, text: said.get(i)?.text?.trim() || null, position: said.get(i)?.text_position ?? "center" })),
+      cuts: cuts.map((c, i) => ({
+        from: c.from,
+        seconds: c.seconds,
+        texts: (said.get(i)?.texts ?? []).flatMap((t) => (t.text.trim() ? [{ text: t.text.trim(), top: Math.min(0.9, Math.max(0.03, t.top)) }] : [])),
+      })),
       versions,
       sound,
       note: [heard, ...left, a.note].join(" "),
@@ -357,9 +391,9 @@ export async function renderAutoCut(db: Db, requestId: string, plan: AutoCutPlan
       const len = frames / FPS;
       total += len;
       let text: string | null = null;
-      if (cut.text) {
+      if (cut.texts?.length) {
         text = join(dir, `text-${i}.png`);
-        await writeFile(text, await textOverlay(cut.text, cut.position));
+        await writeFile(text, await textBoxes(cut.texts));
       }
       const fit = `setpts=PTS-STARTPTS,scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},setsar=1,fps=${FPS},tpad=stop_mode=clone:stop_duration=${Math.ceil(s.seconds) + 1}`;
       const part = join(dir, `part-${i}.mkv`);

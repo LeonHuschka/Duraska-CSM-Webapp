@@ -75,13 +75,13 @@ export async function probe(file: string): Promise<VideoInfo> {
 }
 
 /** The frames a new shot starts at, 0 first, from how much each frame changed. */
-export function cutsFromScores(scores: number[], fps: number): number[] {
+export function cutsFromScores(scores: number[], fps: number, floor = 0.1): number[] {
   const near = 4;
   const minShot = Math.max(4, Math.round(fps * 0.2));
   const cuts = [0];
   for (let i = 1; i < scores.length; i++) {
     const s = scores[i];
-    if (s < 0.1) continue;
+    if (s < floor) continue;
     // Louder than everything close by; the frame right after a cut often still scores.
     const around = scores.slice(Math.max(1, i - near), i).concat(scores.slice(i + 1, i + 1 + near));
     const sorted = [...around].sort((a, b) => b - a);
@@ -95,7 +95,7 @@ export function cutsFromScores(scores: number[], fps: number): number[] {
   return cuts;
 }
 
-export async function findCuts(file: string, dir: string): Promise<{ starts: number[]; frames: number }> {
+export async function findCuts(file: string, dir: string, floor?: number): Promise<{ starts: number[]; frames: number }> {
   const list = join(dir, "scores.txt");
   await ffmpeg(["-i", file, "-an", "-vf", `scale=180:-2,select='gte(scene,0)',metadata=print:file=${list}`, "-f", "null", "-"]);
   const text = await readFile(list, "utf8");
@@ -104,7 +104,7 @@ export async function findCuts(file: string, dir: string): Promise<{ starts: num
   let m: RegExpExecArray | null;
   while ((m = re.exec(text)) !== null) scores.push(Number(m[1]));
   const { fps } = await probe(file);
-  return { starts: cutsFromScores(scores, fps), frames: scores.length };
+  return { starts: cutsFromScores(scores, fps, floor), frames: scores.length };
 }
 
 /** One shot of the inspo as a clip of its own, encoded anew so it starts on the frame. */
