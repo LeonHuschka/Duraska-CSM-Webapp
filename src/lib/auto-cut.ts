@@ -151,6 +151,7 @@ const Answer = z.object({
         text: z.string().nullable().describe("The on-screen text of this cut word for word, emoji and line breaks included; null when it has none"),
         text_position: z.enum(["top", "center", "bottom"]),
         empty: z.boolean().describe("true when the cut shows no person and needs no take: a black or end frame, a title card"),
+        scene: z.number().describe("1, 2, …: cuts with the same outfit, place and position are one scene, jump cuts out of one continuous shot; a new scene only where these clearly change"),
       })
     )
     .describe("Every inspo cut, in order"),
@@ -178,6 +179,7 @@ const SYSTEM = `You edit short vertical reels. A creator re-shot an inspo reel; 
 You get the INSPO taken apart into numbered cuts: for each cut its length and a strip of frames (its start, middle and end). Then the RAW FILES: each as a grid of numbered frames, with the second each frame is at, and the file's length.
 
 How she shoots: she re-shoots the whole inspo several times, usually at least five unique takes (different place, angle or outfit detail).
+- First group the inspo's cuts into scenes. As long as outfit, place and how she stands or lies stay the same, the cuts are one scene: jump cuts out of one shot, and in her footage they all come from one take. Only where these clearly change (another outfit, another spot, she lies instead of stands) does a new scene start, which she shot apart.
 - Mostly the inspo's cuts are jump cuts within one continuous shot: the original was filmed in one go and short stretches were cut out. Then each of her takes holds all of these moments in a row, and you find in every take the second where each cut's moment starts — what she does there matches the cut's start frame (pose, gesture, step of the action). Between two cuts some of her footage is skipped, just as in the original.
 - Some reels change place or angle between cuts and she shot each of those apart; then a take holds only some cuts. List for each take just the cuts it holds.
 - A raw file usually holds one take, but may hold several in a row, a failed start, or her walking to and from the phone.
@@ -292,15 +294,27 @@ export async function planAutoCut(db: Db, requestId: string): Promise<AutoCutPla
       const at = t.at.get(i)!;
       return Math.max(0, Math.min(at, t.duration - cuts[i].seconds));
     };
-    // Version k: the k-th take for every cut it holds; a cut it lacks comes
-    // from the k-th of the takes that have it; an empty cut from the inspo.
-    const versions = found.slice(0, MAX_VERSIONS).map((own, k) =>
-      cuts.flatMap((c, i): AutoCutShot[] => {
-        if (isEmpty(i)) return [{ cut: i, asset: "inspo", at: c.from, seconds: c.seconds }];
-        const have = own.at.has(i) ? own : found.filter((t) => t.at.has(i))[k % Math.max(1, found.filter((t) => t.at.has(i)).length)];
-        return have ? [{ cut: i, asset: have.asset, at: startIn(have, i), seconds: c.seconds }] : [];
+    // A scene is one shot: all its cuts of a version come from one take,
+    // never mixed. Version k takes, per scene, the k-th of the takes that
+    // hold most of that scene, and of it the cuts it has.
+    const scene = (i: number) => Math.round(said.get(i)?.scene ?? 1);
+    const scenes = Array.from(new Set(cuts.map((_, i) => scene(i))));
+    const pick = new Map(
+      scenes.map((sc) => {
+        const mine = cuts.flatMap((_, i) => (scene(i) === sc && !isEmpty(i) ? [i] : []));
+        const holds = (t: (typeof found)[number]) => mine.filter((i) => t.at.has(i)).length;
+        return [sc, found.filter((t) => holds(t) > 0).sort((x, y) => holds(y) - holds(x) || y.score - x.score || x.n - y.n)];
       })
     );
+    const n = Math.min(MAX_VERSIONS, Math.max(1, ...Array.from(pick.values(), (l) => l.length)));
+    const versions = Array.from({ length: n }, (_, k) =>
+      cuts.flatMap((c, i): AutoCutShot[] => {
+        if (isEmpty(i)) return [{ cut: i, asset: "inspo", at: c.from, seconds: c.seconds }];
+        const list = pick.get(scene(i)) ?? [];
+        const t = list.length ? list[k % list.length] : null;
+        return t?.at.has(i) ? [{ cut: i, asset: t.asset, at: startIn(t, i), seconds: c.seconds }] : [];
+      })
+    ).filter((v) => v.some((s) => s.asset !== "inspo"));
     const list = (xs: number[]) => xs.map((i) => i + 1).join(", ");
     const left = missing.length ? [`Left out cut ${list(missing)}: in none of the takes.`] : [];
     return {
