@@ -41,6 +41,8 @@ export type AutoCutPlan = {
   inspoPath: string;
   cuts: { from: number; seconds: number; text: string | null; position: TextPosition }[];
   versions: AutoCutShot[][];
+  /** Whose sound runs under it: the inspo's, each take's own (the inspo file has none), or none. */
+  sound: "inspo" | "takes" | "none";
   note: string;
 };
 
@@ -102,7 +104,7 @@ async function frameAt(input: string, seconds: number, out: string): Promise<Buf
  * long 4K file is read in seconds; a file with too few of them is sampled
  * twice a second instead.
  */
-async function takeFrames(url: string, dir: string, name: string): Promise<{ duration: number; frames: { at: number; jpg: Buffer }[] }> {
+async function takeFrames(url: string, dir: string, name: string): Promise<{ duration: number; audio: boolean; frames: { at: number; jpg: Buffer }[] }> {
   const info = await probe(url);
   const grab = async (args: string[], vf: string) => {
     const log = await ffmpeg([...args, "-i", url, "-an", "-vf", `${vf},scale=240:-2,showinfo`, "-vsync", "vfr", "-q:v", "4", join(dir, `${name}-%03d.jpg`)]);
@@ -126,7 +128,7 @@ async function takeFrames(url: string, dir: string, name: string): Promise<{ dur
     frames = Array.from({ length: TILES }, (_, i) => frames[Math.round(i * step)]);
   }
   if (!frames.length) throw new Error("no frame readable in a take");
-  return { duration: info.duration, frames };
+  return { duration: info.duration, audio: info.audio, frames };
 }
 
 async function pool<T, R>(items: T[], n: number, run: (t: T, i: number) => Promise<R>): Promise<R[]> {
@@ -222,10 +224,10 @@ export async function planAutoCut(db: Db, requestId: string): Promise<AutoCutPla
       const url = urls.get(t.file_path);
       if (!url) throw new Error(`${t.file_name}: no link to it`);
       try {
-        const { duration, frames } = await takeFrames(url, dir, `take-${i}`);
+        const { duration, audio, frames } = await takeFrames(url, dir, `take-${i}`);
         const sheets: { from: number; sheet: Buffer }[] = [];
         for (let k = 0; k < frames.length; k += PER_SHEET) sheets.push({ from: k, sheet: await contactSheet(frames.slice(k, k + PER_SHEET).map((f) => f.jpg)) });
-        return { duration, times: frames.map((f) => f.at), sheets };
+        return { duration, audio, times: frames.map((f) => f.at), sheets };
       } catch (err) {
         throw new Error(`${t.file_name}: ${why(err)}`);
       }
@@ -317,11 +319,14 @@ export async function planAutoCut(db: Db, requestId: string): Promise<AutoCutPla
     ).filter((v) => v.some((s) => s.asset !== "inspo"));
     const list = (xs: number[]) => xs.map((i) => i + 1).join(", ");
     const left = missing.length ? [`Left out cut ${list(missing)}: in none of the takes.`] : [];
+    const sound: AutoCutPlan["sound"] = info.audio ? "inspo" : grids.some((g) => g.audio) ? "takes" : "none";
+    const heard = { inspo: "Sound: the inspo's.", takes: "The stored inspo has no sound, so each shot keeps its take's own sound.", none: "Neither the inspo nor the takes have sound." }[sound];
     return {
       inspoPath,
       cuts: cuts.map((c, i) => ({ from: c.from, seconds: c.seconds, text: said.get(i)?.text?.trim() || null, position: said.get(i)?.text_position ?? "center" })),
       versions,
-      note: [...left, a.note].join(" "),
+      sound,
+      note: [heard, ...left, a.note].join(" "),
     };
   });
 }
@@ -340,7 +345,9 @@ export async function renderAutoCut(db: Db, requestId: string, plan: AutoCutPlan
   const out = await withTemp(async (dir) => {
     const inspo = join(dir, "inspo.mp4");
     await writeFile(inspo, await load(db, inspoPath));
-    const sound = (await probe(inspo)).audio;
+    const sound = plan.sound ?? ((await probe(inspo)).audio ? "inspo" : "none");
+    const withSound = new Map<string, boolean>();
+    if (sound === "takes") for (const [path, url] of Array.from(urls)) withSound.set(path, (await probe(url)).audio);
     const parts: string[] = [];
     let total = 0;
     for (let i = 0; i < shots.length; i++) {
@@ -356,10 +363,13 @@ export async function renderAutoCut(db: Db, requestId: string, plan: AutoCutPlan
       }
       const fit = `setpts=PTS-STARTPTS,scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},setsar=1,fps=${FPS},tpad=stop_mode=clone:stop_duration=${Math.ceil(s.seconds) + 1}`;
       const part = join(dir, `part-${i}.mkv`);
-      // The inspo's sound of this very cut, so a cut left out takes its sound along.
+      // The inspo's sound of this very cut, so a cut left out takes its sound
+      // along; without it the take's own, as long as the shot.
+      const own = sound === "takes" && s.asset !== "inspo" && !!withSound.get(pathOf.get(s.asset)!);
+      const source = s.asset === "inspo" ? inspo : urls.get(pathOf.get(s.asset)!)!;
       await ffmpeg([
-        "-ss", s.at.toFixed(3), "-i", s.asset === "inspo" ? inspo : urls.get(pathOf.get(s.asset)!)!,
-        ...(sound ? ["-ss", cut.from.toFixed(3), "-i", inspo] : ["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo"]),
+        "-ss", s.at.toFixed(3), "-i", source,
+        ...(sound === "inspo" ? ["-ss", cut.from.toFixed(3), "-i", inspo] : own ? ["-ss", s.at.toFixed(3), "-i", source] : ["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo"]),
         ...(text ? ["-i", text] : []),
         "-filter_complex",
         [
@@ -377,7 +387,7 @@ export async function renderAutoCut(db: Db, requestId: string, plan: AutoCutPlan
     const file = join(dir, "reel.mp4");
     await ffmpeg([
       "-f", "concat", "-safe", "0", "-i", list,
-      "-map", "0:v", ...(sound ? ["-map", "0:a", "-c:a", "aac", "-b:a", "192k"] : []),
+      "-map", "0:v", ...(sound !== "none" ? ["-map", "0:a", "-c:a", "aac", "-b:a", "192k"] : []),
       "-t", total.toFixed(4), "-c:v", "copy", "-movflags", "+faststart",
       file,
     ]);
