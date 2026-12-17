@@ -2,22 +2,24 @@ import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { planAutoCut, renderAutoCut, type AutoCutPlan } from "@/lib/auto-cut";
+import { reviewCut } from "@/lib/auto-cut-review";
+import { z } from "zod/v4";
 
-/**
- * Auto cut of a job's raw takes after its inspo (see lib/auto-cut).
- *
- *   POST /api/auto-cut  { requestId, step: "plan" }                     → { ok, plan }
- *   POST /api/auto-cut  { requestId, step: "render", plan, version }    → { ok, assetId }
- *
- * The team's, not the model's.
- */
+const input = z.object({
+  requestId: z.string().uuid(),
+  step: z.enum(["status", "compare", "plan", "revise", "sample", "approve", "next", "discard"]),
+  revision: z.string().uuid().nullish(),
+  sound: z.enum(["auto", "takes", "inspo"]).optional(),
+  notes: z.string().trim().max(2000).optional(),
+}).strict();
+
 export const maxDuration = 300;
 export const dynamic = "force-dynamic";
 
 export async function POST(req: Request) {
-  const body = (await req.json().catch(() => ({}))) as { requestId?: string; step?: string; plan?: AutoCutPlan; version?: number };
-  if (!body.requestId) return NextResponse.json({ ok: false, note: "requestId missing" }, { status: 400 });
+  const parsed = input.safeParse(await req.json().catch(() => null));
+  if (!parsed.success) return NextResponse.json({ ok: false, note: "Invalid review request" }, { status: 400 });
+  const body = parsed.data;
   const supabase = await createClient();
   const {
     data: { user },
@@ -31,17 +33,13 @@ export async function POST(req: Request) {
     .eq("persona_id", request.persona_id)
     .eq("user_id", user.id)
     .maybeSingle();
-  if (member?.role === "model") return NextResponse.json({ ok: false, note: "not for the model" }, { status: 403 });
+  if (!member || member.role === "model") return NextResponse.json({ ok: false, note: "not for the model" }, { status: 403 });
 
   const db = createAdminClient();
   try {
-    if (body.step === "plan") return NextResponse.json({ ok: true, plan: await planAutoCut(db, request.id) });
-    if (body.step === "render" && body.plan && typeof body.version === "number") {
-      const assetId = await renderAutoCut(db, request.id, body.plan, body.version, user.id);
-      revalidatePath(`/requests/${request.id}`);
-      return NextResponse.json({ ok: true, assetId });
-    }
-    return NextResponse.json({ ok: false, note: "unknown step" }, { status: 400 });
+    const review = await reviewCut(db, request.id, user.id, body.step, body.revision, body.notes, body.sound);
+    if (body.step === "next") revalidatePath(`/requests/${request.id}`);
+    return NextResponse.json({ ok: true, review });
   } catch (err) {
     console.error("[auto-cut]", request.id, err);
     return NextResponse.json({ ok: false, note: err instanceof Error ? err.message : String(err) }, { status: 500 });

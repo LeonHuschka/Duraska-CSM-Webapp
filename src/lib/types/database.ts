@@ -243,6 +243,12 @@ export type Database = {
           },
         ];
       };
+      auto_cut_reviews: {
+        Row: { request_id: string; revision: string; locked_until: string; state: Json };
+        Insert: { request_id: string; revision?: string; locked_until?: string; state?: Json };
+        Update: { revision?: string; locked_until?: string; state?: Json };
+        Relationships: [];
+      };
       content_assets: {
         Row: {
           id: string;

@@ -1,4 +1,5 @@
 import "server-only";
+import sharp from "sharp";
 import { ImageResponse } from "next/og";
 import { H, W } from "@/lib/ai/video";
 
@@ -69,49 +70,54 @@ export async function textOverlay(text: string, position: TextPosition): Promise
 
 export type TextBox = { text: string; top: number };
 
-/** One size for every box of a reel, so a text that stays never changes. */
-const BOX_SIZE = 58;
+// Keep the entire painted glyph (including stroke and emoji) inside the
+// inner edge of the 1080 × 1920 template. Leave room between stacked boxes.
+const TOP = 252;
+const BOTTOM = H - 452;
+const WIDTH = W - 144;
+const GAP = 16;
 
-/**
- * Several text boxes on one full-frame transparent picture, each where the
- * inspo has it (its top edge as a share of the height), all of one size:
- * a second text is a box of its own, and the first does not shrink for it.
- */
 export async function textBoxes(boxes: TextBox[]): Promise<Buffer> {
   const inter = await font();
   const edge = [-3, 0, 3].flatMap((x) => [-3, 0, 3].map((y) => `${x}px ${y}px 0 rgba(0,0,0,0.9)`)).join(", ");
-  const res = new ImageResponse(
-    (
-      <div style={{ display: "flex", position: "relative", width: "100%", height: "100%" }}>
-        {boxes.map((b, k) => (
-          <div
-            key={k}
-            style={{
-              display: "flex",
-              flexDirection: "column",
-              alignItems: "center",
-              position: "absolute",
-              left: 90,
-              right: 90,
-              top: Math.round(b.top * H),
-              color: "#fff",
-              fontSize: BOX_SIZE,
-              fontWeight: 700,
-              lineHeight: 1.2,
-              textShadow: edge,
-              ...(inter ? { fontFamily: "Inter" } : {}),
-            }}
-          >
-            {b.text.split("\n").map((line, i) => (
-              <div key={i} style={{ display: "flex", flexWrap: "wrap", justifyContent: "center", textAlign: "center" }}>
-                {line || " "}
-              </div>
-            ))}
-          </div>
+  const sorted = boxes.filter(b => b.text.trim()).sort((a, b) => a.top - b.top);
+  const layers = [];
+  let height = 0;
+  for (const box of sorted) {
+    const res = new ImageResponse(
+      <div style={{
+        display: "flex", flexDirection: "column", alignItems: "center",
+        justifyContent: "center", width: "100%", height: "100%", padding: "0 24px",
+        color: "#fff", fontSize: 58, fontWeight: 700, lineHeight: 1.2,
+        textShadow: edge, textAlign: "center", wordBreak: "break-word",
+        ...(inter ? { fontFamily: "Inter" } : {}),
+      }}>
+        {box.text.split("\n").map((line, i) => (
+          <div key={i} style={{ maxWidth: "100%" }}>{line || " "}</div>
         ))}
-      </div>
-    ),
-    { width: W, height: H, emoji: "twemoji", ...(inter ? { fonts: [{ name: "Inter", data: inter, weight: 700 as const, style: "normal" as const }] } : {}) }
-  );
-  return Buffer.from(await res.arrayBuffer());
+      </div>,
+      { width: WIDTH, height: H, emoji: "twemoji", ...(inter ? { fonts: [{ name: "Inter", data: inter, weight: 700 as const, style: "normal" as const }] } : {}) }
+    );
+    const { data, info } = await sharp(Buffer.from(await res.arrayBuffer())).trim({ threshold: 1 }).png().toBuffer({ resolveWithObject: true });
+    if (info.height >= H || info.width >= WIDTH) throw new Error("Auto cut text too large to fit safely");
+    layers.push({ data, info, desired: Math.round(box.top * H) });
+    height += info.height;
+  }
+
+  const available = BOTTOM - TOP - GAP * Math.max(0, layers.length - 1);
+  const scale = Math.min(1, available / Math.max(1, height));
+  if (scale < 0.45) throw new Error("Too much text for the reel safe zone");
+  const heights = layers.map(l => Math.floor(l.info.height * scale));
+  let remaining = heights.reduce((sum, h) => sum + h + GAP, -GAP);
+  let next = TOP;
+  const overlays = [];
+  for (let i = 0; i < layers.length; i++) {
+    const layer = layers[i];
+    const top = Math.min(BOTTOM - remaining, Math.max(next, layer.desired));
+    const { data, info } = await sharp(layer.data).resize({ height: heights[i] }).png().toBuffer({ resolveWithObject: true });
+    overlays.push({ input: data, top, left: Math.floor((W - info.width) / 2) });
+    next = top + info.height + GAP;
+    remaining -= info.height + GAP;
+  }
+  return sharp({ create: { width: W, height: H, channels: 4, background: "#00000000" } }).composite(overlays).png().toBuffer();
 }

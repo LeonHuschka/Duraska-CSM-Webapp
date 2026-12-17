@@ -355,7 +355,6 @@ export function RequestDetail({
             {rawAssets.length > 0 && (
               <div className="flex flex-col items-end gap-2">
                 <CapCutDownload title={request.title} inspoUrl={inspoVideoUrl} viralUrl={viralVideoUrl} takes={rawAssets} />
-                {staff && inspoVideoUrl && <AutoCut requestId={request.id} />}
               </div>
             )}
           </div>
@@ -383,6 +382,7 @@ export function RequestDetail({
               Upload the finished cut(s) — one or more variations
             </p>
           </div>
+          {staff && <AutoCut key={request.id} requestId={request.id} canStart={rawAssets.length > 0 && !!inspoVideoUrl} />}
           <div className="space-y-2">
             <h3 className="text-sm font-semibold">
               Instagram <span className="font-normal text-muted-foreground">({editedAssets.length})</span>
